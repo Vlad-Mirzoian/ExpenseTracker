@@ -7,8 +7,24 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+// CreateBuilder already loads appsettings.json, appsettings.{Environment}.json, user-secrets
+// (Development) and environment variables in that order. Do not add the JSON files again:
+// a source added later wins, so empty values in appsettings.json would hide the secrets.
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "ConnectionStrings:DefaultConnection не задано. Задайте його через dotnet user-secrets або змінну оточення ConnectionStrings__DefaultConnection (див. README).");
+}
+
+var jwtSecretKey = builder.Configuration["Jwt:SecretKey"];
+if (string.IsNullOrWhiteSpace(jwtSecretKey) || Encoding.UTF8.GetByteCount(jwtSecretKey) < 32)
+{
+    throw new InvalidOperationException(
+        "Jwt:SecretKey не задано або коротше за 32 байти. Задайте його через dotnet user-secrets або змінну оточення Jwt__SecretKey (див. README).");
+}
+
+builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 
 builder.Services.AddRazorPages();
 builder.Services.AddControllers();
@@ -17,17 +33,9 @@ builder.Services.AddHttpClient("ExpenseTrackerApi", client =>
     client.BaseAddress = new Uri("https://localhost:7151/");
 });
 
-builder.Configuration.AddJsonFile("appsettings.json", optional: false, reloadOnChange: true);
-builder.Configuration.AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: true);
-
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
-var jwtSecretKey = builder.Configuration["Jwt:SecretKey"];
-if (string.IsNullOrEmpty(jwtSecretKey))
-{
-    throw new InvalidOperationException("❌ Ошибка: Jwt:SecretKey отсутствует в конфигурации.");
-}
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -40,7 +48,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:SecretKey"]))
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecretKey))
         };
     });
 
