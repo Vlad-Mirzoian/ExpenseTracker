@@ -116,6 +116,10 @@ namespace ExpenseTracker.Data.Migrations
                     b.Property<DateTimeOffset?>("GapTo")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Iban")
+                        .HasMaxLength(34)
+                        .HasColumnType("character varying(34)");
+
                     b.Property<bool>("IncludeInStats")
                         .HasColumnType("boolean");
 
@@ -407,6 +411,10 @@ namespace ExpenseTracker.Data.Migrations
                     b.Property<string>("Comment")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<string>("CounterIban")
+                        .HasMaxLength(34)
+                        .HasColumnType("character varying(34)");
 
                     b.Property<string>("CounterName")
                         .HasMaxLength(200)

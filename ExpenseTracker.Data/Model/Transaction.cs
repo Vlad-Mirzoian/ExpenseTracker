@@ -52,6 +52,9 @@ public class Transaction
     /// <summary>The other side of a transfer or payment by IBAN.</summary>
     public string? CounterName { get; set; }
 
+    /// <summary>The IBAN of the other side of a transfer, when Monobank gives it.</summary>
+    public string? CounterIban { get; set; }
+
     /// <summary>
     /// The built-in category. Custom categories are derived from it through <see cref="CategoryRelationship"/>.
     /// </summary>

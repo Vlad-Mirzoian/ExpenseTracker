@@ -222,7 +222,7 @@ public sealed class FakeMonobankClient(string name)
             currencyCode = a.CurrencyCode,
             cashbackType = "UAH",
             maskedPan = new[] { "537541******" + a.Last4 },
-            iban = "UA733220010000026201234" + a.Last4,
+            iban = a.Iban,
         }),
         jars = Accounts.Where(a => a.IsJar).Select(a => new
         {
@@ -256,6 +256,8 @@ public sealed class FakeMonobankAccount(bool isJar, int currencyCode, string? ty
 
     public string Last4 { get; } = Interlocked.Increment(ref counter).ToString(CultureInfo.InvariantCulture);
 
+    public string Iban => "UA733220010000026201234" + Last4;
+
     public bool IsJar { get; } = isJar;
 
     public int CurrencyCode { get; } = currencyCode;
@@ -276,10 +278,12 @@ public sealed class FakeMonobankAccount(bool isJar, int currencyCode, string? ty
     }
 
     /// <param name="amount">Kopiyky; negative for an expense.</param>
+    /// <param name="counterIban">The other side of a transfer.</param>
     public MonobankStatementItem AddOperation(
-        DateTimeOffset time, long amount, int mcc = 5411, string description = "Покупка", bool hold = false, string? id = null)
+        DateTimeOffset time, long amount, int mcc = 5411, string description = "Покупка", bool hold = false, string? id = null,
+        string? counterIban = null)
     {
-        return Add(Item(id ?? "op" + Guid.NewGuid().ToString("N")[..16], time, amount, mcc, description, hold));
+        return Add(Item(id ?? "op" + Guid.NewGuid().ToString("N")[..16], time, amount, mcc, description, hold, counterIban));
     }
 
     /// <summary>Adds an operation built by the test, e.g. with a comment or a counterparty.</summary>
@@ -299,7 +303,7 @@ public sealed class FakeMonobankAccount(bool isJar, int currencyCode, string? ty
         {
             var index = operations.FindIndex(o => o.Id == id);
             var old = operations[index];
-            var item = Item(id, DateTimeOffset.FromUnixTimeSeconds(old.Time), amount, old.Mcc, description, hold);
+            var item = Item(id, DateTimeOffset.FromUnixTimeSeconds(old.Time), amount, old.Mcc, description, hold, old.CounterIban);
             operations[index] = item;
             return item;
         }
@@ -319,8 +323,10 @@ public sealed class FakeMonobankAccount(bool isJar, int currencyCode, string? ty
         }
     }
 
-    public static MonobankStatementItem Item(string id, DateTimeOffset time, long amount, int mcc, string description, bool hold) => new()
+    public static MonobankStatementItem Item(
+        string id, DateTimeOffset time, long amount, int mcc, string description, bool hold, string? counterIban = null) => new()
     {
+        CounterIban = counterIban,
         Id = id,
         Time = time.ToUnixTimeSeconds(),
         Description = description,

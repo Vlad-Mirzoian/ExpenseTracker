@@ -15,6 +15,9 @@ public class BankAccount
     public const int TitleMaxLength = 100;
     public const int LastErrorMaxLength = 500;
 
+    /// <summary>An IBAN has at most 34 characters.</summary>
+    public const int IbanMaxLength = 34;
+
     /// <summary>ISO 4217 numeric code of the hryvnia. Only hryvnia accounts can count in the statistics.</summary>
     public const int Hryvnia = 980;
 
@@ -33,6 +36,12 @@ public class BankAccount
     public int CurrencyCode { get; set; }
 
     public required string Title { get; set; }
+
+    /// <summary>
+    /// The IBAN of a card account (jars have none). A transfer between two counted accounts is
+    /// recognized by it and left out of the statistics.
+    /// </summary>
+    public string? Iban { get; set; }
 
     /// <summary>
     /// Count this account in the statistics and keep its statement in sync. By default only

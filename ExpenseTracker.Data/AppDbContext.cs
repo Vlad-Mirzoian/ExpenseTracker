@@ -52,6 +52,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             account.Property(a => a.ExternalId).HasMaxLength(BankAccount.ExternalIdMaxLength);
             account.Property(a => a.Title).HasMaxLength(BankAccount.TitleMaxLength);
             account.Property(a => a.LastError).HasMaxLength(BankAccount.LastErrorMaxLength);
+            account.Property(a => a.Iban).HasMaxLength(BankAccount.IbanMaxLength);
             account.HasOne(a => a.Connection)
                 .WithMany(c => c.Accounts)
                 .HasForeignKey(a => a.UserId)
@@ -102,6 +103,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             transaction.Property(t => t.ExternalId).HasMaxLength(Transaction.ExternalIdMaxLength);
             transaction.Property(t => t.Comment).HasMaxLength(Transaction.CommentMaxLength);
             transaction.Property(t => t.CounterName).HasMaxLength(Transaction.CounterNameMaxLength);
+            transaction.Property(t => t.CounterIban).HasMaxLength(BankAccount.IbanMaxLength);
             transaction.Property(t => t.Amount).HasPrecision(18, 2);
             transaction.Property(t => t.OperationAmount).HasPrecision(18, 2);
             transaction.Property(t => t.CashbackAmount).HasPrecision(18, 2);

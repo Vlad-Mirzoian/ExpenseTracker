@@ -16,11 +16,11 @@ internal static class MonobankAccountMapper
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var card in info.Accounts)
         {
-            Upsert(connection, seen, card.Id, BankAccountKind.Card, card.CurrencyCode, CardTitle(card));
+            Upsert(connection, seen, card.Id, BankAccountKind.Card, card.CurrencyCode, CardTitle(card), MonobankText.Iban(card.Iban));
         }
         foreach (var jar in info.Jars)
         {
-            Upsert(connection, seen, jar.Id, BankAccountKind.Jar, jar.CurrencyCode, JarTitle(jar));
+            Upsert(connection, seen, jar.Id, BankAccountKind.Jar, jar.CurrencyCode, JarTitle(jar), iban: null);
         }
         foreach (var account in connection.Accounts.Where(a => !seen.Contains(a.ExternalId)))
         {
@@ -29,7 +29,8 @@ internal static class MonobankAccountMapper
     }
 
     private static void Upsert(
-        MonobankConnection connection, HashSet<string> seen, string id, BankAccountKind kind, int currencyCode, string title)
+        MonobankConnection connection, HashSet<string> seen, string id, BankAccountKind kind, int currencyCode, string title,
+        string? iban)
     {
         if (string.IsNullOrEmpty(id) || id.Length > BankAccount.ExternalIdMaxLength || !seen.Add(id))
         {
@@ -46,6 +47,7 @@ internal static class MonobankAccountMapper
                 Kind = kind,
                 CurrencyCode = currencyCode,
                 Title = title,
+                Iban = iban,
                 // A transfer to a jar is already an expense of the card, and other currencies
                 // cannot be added to hryvnias: count only hryvnia cards by default.
                 IncludeInStats = kind == BankAccountKind.Card && currencyCode == BankAccount.Hryvnia,
@@ -56,6 +58,7 @@ internal static class MonobankAccountMapper
         account.Kind = kind;
         account.CurrencyCode = currencyCode;
         account.Title = title;
+        account.Iban = iban;
         account.IsActive = true;
         account.IncludeInStats &= account.CanCountInStats;
     }

@@ -1,4 +1,5 @@
 ﻿using ExpenseTracker.Data;
+using ExpenseTracker.Data.Model;
 using ExpenseTracker.Web.Services.Categories;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,7 +39,8 @@ public sealed record CategoryTransactions(
 
 /// <summary>
 /// Reads and recategorizes the user's transactions. Only accounts counted in the statistics are
-/// read (see BankAccount.IncludeInStats). Totals are computed by the database.
+/// read (see BankAccount.IncludeInStats), without the transfers between them. Totals are computed
+/// by the database.
 /// </summary>
 public sealed class TransactionService(AppDbContext db, TimeProvider time)
 {
@@ -53,8 +55,8 @@ public sealed class TransactionService(AppDbContext db, TimeProvider time)
         Guid userId, IReadOnlyList<CategoryItem> categories, CancellationToken cancellationToken = default)
     {
         var from = PeriodStart();
-        var totals = await db.Transactions
-            .Where(t => t.UserId == userId && t.Account.IncludeInStats && t.Date >= from)
+        var totals = await Counted(userId)
+            .Where(t => t.Date >= from)
             .GroupBy(t => new { t.CategoryId, IsExpense = t.Amount < 0 })
             .Select(g => new { g.Key.CategoryId, g.Key.IsExpense, Total = g.Sum(t => t.Amount) })
             .ToListAsync(cancellationToken);
@@ -92,8 +94,8 @@ public sealed class TransactionService(AppDbContext db, TimeProvider time)
     {
         var from = PeriodStart();
         List<Guid> baseIds = category.IsBuiltIn ? [category.Id] : [.. category.BaseCategoryIds];
-        var query = db.Transactions
-            .Where(t => t.UserId == userId && t.Account.IncludeInStats && t.Date >= from && baseIds.Contains(t.CategoryId));
+        var query = Counted(userId)
+            .Where(t => t.Date >= from && baseIds.Contains(t.CategoryId));
 
         var totalCount = await query.CountAsync(cancellationToken);
         var pageCount = Math.Max(1, (totalCount + pageSize - 1) / pageSize);
@@ -144,6 +146,19 @@ public sealed class TransactionService(AppDbContext db, TimeProvider time)
                 cancellationToken);
         return updated == 0 ? OperationResult.NotFound("Транзакцію не знайдено.") : OperationResult.Ok;
     }
+
+    /// <summary>
+    /// The transactions of the counted accounts. A transfer to or from another counted account
+    /// (recognized by the IBAN of the other side) is neither spent nor earned, so it is left out;
+    /// a transfer to an account that is not counted, e.g. a jar, stays an expense.
+    /// </summary>
+    private IQueryable<Transaction> Counted(Guid userId) =>
+        db.Transactions.Where(t => t.UserId == userId
+                                   && t.Account.IncludeInStats
+                                   && !db.BankAccounts.Any(a => a.UserId == userId
+                                                                && a.IncludeInStats
+                                                                && a.Iban != null
+                                                                && a.Iban == t.CounterIban));
 
     private DateTimeOffset PeriodStart() => time.GetUtcNow().AddMonths(-PeriodMonths);
 

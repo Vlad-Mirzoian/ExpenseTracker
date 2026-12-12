@@ -10,6 +10,13 @@ internal static class MonobankText
     public static string? Clean(string? value) =>
         value is null || !value.Contains('\0') ? value : value.Replace("\0", string.Empty, StringComparison.Ordinal);
 
+    /// <summary>An IBAN without spaces, or <c>null</c> when there is none or it is too long to be one.</summary>
+    public static string? Iban(string? value)
+    {
+        var iban = Clean(value)?.Replace(" ", string.Empty, StringComparison.Ordinal);
+        return string.IsNullOrEmpty(iban) || iban.Length > Data.Model.BankAccount.IbanMaxLength ? null : iban;
+    }
+
     /// <summary>
     /// The cleaned text cut to <paramref name="maxLength"/> characters, never in the middle of a
     /// surrogate pair; <c>null</c> for <c>null</c>.

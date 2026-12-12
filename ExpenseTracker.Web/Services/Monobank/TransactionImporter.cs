@@ -81,6 +81,7 @@ public sealed class TransactionImporter(AppDbContext db)
         transaction.MccCode = item.Mcc;
         transaction.Comment = Truncate(item.Comment, Transaction.CommentMaxLength);
         transaction.CounterName = Truncate(item.CounterName, Transaction.CounterNameMaxLength);
+        transaction.CounterIban = MonobankText.Iban(item.CounterIban);
         if (!transaction.IsManuallyCategorized)
         {
             transaction.CategoryId = categoryByMcc!.GetValueOrDefault(item.Mcc, BuiltInCategories.Other);
@@ -92,7 +93,7 @@ public sealed class TransactionImporter(AppDbContext db)
 
     private static object Snapshot(Transaction t) => (
         t.Description, t.Amount, t.OperationAmount, t.OperationCurrencyCode, t.CashbackAmount, t.Balance,
-        t.Hold, t.Date, t.MccCode, t.Comment, t.CounterName, t.CategoryId);
+        t.Hold, t.Date, t.MccCode, t.Comment, t.CounterName, t.CounterIban, t.CategoryId);
 
     private async Task<Dictionary<int, Guid>> LoadCategoryByMccAsync(CancellationToken cancellationToken)
     {

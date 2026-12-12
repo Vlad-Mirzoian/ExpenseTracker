@@ -433,6 +433,26 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
     }
 
     [Fact]
+    public async Task Transfers_between_counted_cards_are_neither_expenses_nor_income()
+    {
+        FakeMonobankAccount white = null!;
+        var user = await SignUpAsync(bank: b => white = b.AddCard(type: "white"));
+        var black = user.Bank.Card;
+        var at = Now - TimeSpan.FromDays(1);
+        black.AddOperation(at, -5000_00, mcc: 4829, description: "На білу картку", counterIban: white.Iban);
+        white.AddOperation(at, 5000_00, mcc: 4829, description: "З чорної картки", counterIban: black.Iban);
+        black.AddOperation(at, -200_00, mcc: 5411, description: "Сільпо");
+        black.AddOperation(at, -300_00, mcc: 4829, description: "Олені", counterIban: "UA213223130000026007233566001");
+        await App.SyncForAsync(TimeSpan.FromMinutes(4));
+
+        Assert.Equal((500m, 0m), await TotalsAsync(user));
+
+        // When the white card is not counted, money sent to it is spent, as with a jar.
+        await user.Client.PostAsync("/Account/Settings?handler=SaveAccounts", ("includedAccountIds", user.CardId.ToString()));
+        Assert.Equal((5500m, 0m), await TotalsAsync(user));
+    }
+
+    [Fact]
     public async Task Pages_never_call_Monobank()
     {
         var user = await SignUpAsync();
