@@ -25,6 +25,9 @@ public enum SyncStep
     /// <summary>Fetched new operations.</summary>
     Forward,
 
+    /// <summary>Read again the operations since the oldest unsettled one (hold).</summary>
+    Holds,
+
     /// <summary>Loaded older history.</summary>
     Backfill,
 }
@@ -37,6 +40,7 @@ public enum SyncStep
 /// <item>reads the accounts (client-info) once a day;</item>
 /// <item>registers the webhook if <see cref="MonobankOptions.PublicBaseUrl"/> is set and it is not registered;</item>
 /// <item>fetches new operations of an account that is behind;</item>
+/// <item>every few hours reads again the operations since the oldest unsettled one, which the bank may have settled or cancelled;</item>
 /// <item>loads older history in windows of up to 31 days, back <see cref="MonobankOptions.HistoryMonths"/> months.</item>
 /// </list>
 /// Only accounts counted in the statistics are synced. Designed for a single app instance.
@@ -105,13 +109,14 @@ public sealed class MonobankSyncService(
             return SyncStep.None;
         }
 
-        var (step, account) = Plan(connection, now);
+        var oldestHolds = await OldestHoldsAsync(userId, now, cancellationToken);
+        var (step, account) = Plan(connection, now, oldestHolds);
         if (step == SyncStep.None)
         {
             await db.SaveChangesAsync(cancellationToken);
             // Leave the connection alone until something is due, so idle connections do not fill
             // every round. Not if the user asked for an update meanwhile: that must not wait.
-            var idleUntil = NextDueAt(connection, now);
+            var idleUntil = NextDueAt(connection, now, oldestHolds);
             var refreshSeen = connection.RefreshRequestedAt;
             await db.MonobankConnections
                 .Where(c => c.UserId == userId && c.RefreshRequestedAt == refreshSeen)
@@ -194,6 +199,9 @@ public sealed class MonobankSyncService(
                     break;
                 case SyncStep.Forward:
                     await FetchForwardAsync(account!, token, now, cancellationToken);
+                    break;
+                case SyncStep.Holds:
+                    await RecheckHoldsAsync(account!, token, now, cancellationToken);
                     break;
                 case SyncStep.Backfill:
                     await FetchBackfillAsync(account!, token, now, cancellationToken);
@@ -299,7 +307,8 @@ public sealed class MonobankSyncService(
         return events.Count;
     }
 
-    private (SyncStep Step, BankAccount? Account) Plan(MonobankConnection connection, DateTimeOffset now)
+    private (SyncStep Step, BankAccount? Account) Plan(
+        MonobankConnection connection, DateTimeOffset now, IReadOnlyDictionary<Guid, DateTimeOffset> oldestHolds)
     {
         if (connection.LastClientInfoAt is not { } clientInfoAt || now - clientInfoAt >= MonobankSchedule.ClientInfoInterval)
         {
@@ -343,6 +352,15 @@ public sealed class MonobankSyncService(
             return (SyncStep.Forward, behind);
         }
 
+        var withHolds = accounts
+            .Where(a => oldestHolds.TryGetValue(a.Id, out var oldest) && HoldsDueAt(a, oldest) <= now)
+            .OrderBy(a => oldestHolds[a.Id])
+            .FirstOrDefault();
+        if (withHolds is not null)
+        {
+            return (SyncStep.Holds, withHolds);
+        }
+
         var backfill = accounts
             .Where(a => !a.BackfillDone && a.BackfilledFrom is not null)
             .OrderByDescending(a => a.BackfilledFrom)
@@ -354,7 +372,8 @@ public sealed class MonobankSyncService(
     /// When <see cref="Plan"/> will next find something to do, if nothing changes meanwhile; at
     /// most <see cref="MonobankSchedule.MaxIdle"/> ahead.
     /// </summary>
-    private DateTimeOffset NextDueAt(MonobankConnection connection, DateTimeOffset now)
+    private DateTimeOffset NextDueAt(
+        MonobankConnection connection, DateTimeOffset now, IReadOnlyDictionary<Guid, DateTimeOffset> oldestHolds)
     {
         var next = now + MonobankSchedule.MaxIdle;
         if (connection.LastClientInfoAt is { } clientInfoAt)
@@ -373,9 +392,16 @@ public sealed class MonobankSyncService(
             {
                 next = Min(next, retryAt);
             }
-            else if (account.SyncedUntil is { } syncedUntil)
+            else
             {
-                next = Min(next, syncedUntil + pollInterval);
+                if (account.SyncedUntil is { } syncedUntil)
+                {
+                    next = Min(next, syncedUntil + pollInterval);
+                }
+                if (oldestHolds.TryGetValue(account.Id, out var oldestHold))
+                {
+                    next = Min(next, HoldsDueAt(account, oldestHold));
+                }
             }
         }
         // Never «due now»: the plan has just found nothing to do.
@@ -440,6 +466,52 @@ public sealed class MonobankSyncService(
         }
         account.SyncedUntil = to;
     }
+
+    /// <summary>
+    /// Reads the statement again from the oldest unsettled operation: settled ones are updated
+    /// (amount, description, hold), and holds Monobank no longer lists, e.g. a released deposit,
+    /// are removed.
+    /// </summary>
+    private async Task RecheckHoldsAsync(BankAccount account, string token, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var windowStart = now - MonobankClient.MaxStatementWindow;
+        var from = await db.Transactions
+            .Where(t => t.AccountId == account.Id && t.Hold && t.Date >= windowStart)
+            .MinAsync(t => (DateTimeOffset?)t.Date, cancellationToken) ?? now;
+
+        var items = await client.GetStatementAsync(token, account.ExternalId, from, now, cancellationToken);
+        await importer.ImportAsync(account, items, cancellationToken);
+
+        if (CutShortAt(items, now) is null)
+        {
+            // Only holds older than the forward overlap: a new operation may not be listed yet.
+            var listed = items.Select(i => i.Id).ToList();
+            var listedBy = now - MonobankSchedule.ForwardOverlap;
+            var gone = await db.Transactions
+                .Where(t => t.AccountId == account.Id && t.Hold && t.Date >= from && t.Date <= listedBy && !listed.Contains(t.ExternalId))
+                .ToListAsync(cancellationToken);
+            db.Transactions.RemoveRange(gone);
+        }
+        account.HoldsCheckedAt = now;
+    }
+
+    /// <summary>The oldest unsettled operation of each account, within the last statement window.</summary>
+    private Task<Dictionary<Guid, DateTimeOffset>> OldestHoldsAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var windowStart = now - MonobankClient.MaxStatementWindow;
+        return db.Transactions
+            .Where(t => t.UserId == userId && t.Hold && t.Date >= windowStart)
+            .GroupBy(t => t.AccountId)
+            .Select(g => new { AccountId = g.Key, Oldest = g.Min(t => t.Date) })
+            .ToDictionaryAsync(x => x.AccountId, x => x.Oldest, cancellationToken);
+    }
+
+    /// <summary>
+    /// Holds are read again <see cref="MonobankSchedule.HoldRecheckInterval"/> after the last check,
+    /// and not before the oldest of them is that old.
+    /// </summary>
+    private static DateTimeOffset HoldsDueAt(BankAccount account, DateTimeOffset oldestHold) =>
+        Max(account.HoldsCheckedAt ?? oldestHold, oldestHold) + MonobankSchedule.HoldRecheckInterval;
 
     private async Task FetchGapAsync(BankAccount account, string token, CancellationToken cancellationToken)
     {

@@ -116,6 +116,9 @@ namespace ExpenseTracker.Data.Migrations
                     b.Property<DateTimeOffset?>("GapTo")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("HoldsCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Iban")
                         .HasMaxLength(34)
                         .HasColumnType("character varying(34)");

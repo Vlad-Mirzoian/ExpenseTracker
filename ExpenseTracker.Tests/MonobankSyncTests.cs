@@ -178,6 +178,34 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
     }
 
     [Fact]
+    public async Task Holds_are_read_again_until_the_bank_settles_or_cancels_them()
+    {
+        var user = await SignUpAsync();
+        await App.SyncForAsync(TimeSpan.FromSeconds(90));
+        var settles = user.Bank.Card.AddOperation(Now, -100_00, mcc: 7011, description: "Готель", hold: true);
+        var cancelled = user.Bank.Card.AddOperation(Now, -500_00, mcc: 7011, description: "Застава", hold: true);
+        await App.SyncForAsync(PollInterval + TimeSpan.FromMinutes(2));
+        Assert.Equal(2, await App.WithDbAsync(db => db.Transactions.CountAsync(t => t.UserId == user.Id && t.Hold)));
+
+        // Two days later. The polls meanwhile have moved on: each reads again only the last hour.
+        App.Time.Advance(TimeSpan.FromDays(2));
+        var now = Now;
+        await App.WithDbAsync(db => db.BankAccounts
+            .Where(a => a.Id == user.CardId)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.SyncedUntil, now)));
+        user.Bank.Card.Replace(settles.Id, -112_35, "Готель «Дністер»", hold: false);
+        user.Bank.Card.Remove(cancelled.Id);
+
+        await App.SyncForAsync(TimeSpan.FromMinutes(5));
+
+        var rows = await App.WithDbAsync(db => db.Transactions
+            .Where(t => t.UserId == user.Id)
+            .Select(t => new { t.ExternalId, t.Hold, t.Amount, t.Description })
+            .ToListAsync());
+        Assert.Equal([(settles.Id, false, -112.35m, "Готель «Дністер»")], rows.Select(r => (r.ExternalId, r.Hold, r.Amount, r.Description)));
+    }
+
+    [Fact]
     public async Task Update_now_fetches_new_operations_before_the_poll_interval()
     {
         var user = await SignUpAsync();

@@ -40,6 +40,12 @@ public static class MonobankSchedule
     /// <summary>How often new operations are fetched while the webhook delivers them anyway.</summary>
     public static readonly TimeSpan WebhookPollInterval = TimeSpan.FromHours(6);
 
+    /// <summary>
+    /// How often the statement of an account with unsettled operations (holds) is read again from
+    /// the oldest of them. A hold settles within days, often with another amount.
+    /// </summary>
+    public static readonly TimeSpan HoldRecheckInterval = TimeSpan.FromHours(3);
+
     /// <summary>Every forward window starts this much before the end of the previous one, for late operations.</summary>
     public static readonly TimeSpan ForwardOverlap = TimeSpan.FromHours(1);
 

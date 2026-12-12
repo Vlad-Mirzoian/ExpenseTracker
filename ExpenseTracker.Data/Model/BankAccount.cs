@@ -70,6 +70,12 @@ public class BankAccount
     public DateTimeOffset? GapTo { get; set; }
 
     /// <summary>
+    /// When the statement was last read again from the oldest unsettled operation (hold), to
+    /// update the ones the bank has settled since.
+    /// </summary>
+    public DateTimeOffset? HoldsCheckedAt { get; set; }
+
+    /// <summary>
     /// Statement requests for this account that failed in a row. The account waits longer after
     /// each one, so it does not take the turns of the other accounts.
     /// </summary>

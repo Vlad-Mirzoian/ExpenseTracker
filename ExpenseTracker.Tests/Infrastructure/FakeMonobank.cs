@@ -309,6 +309,15 @@ public sealed class FakeMonobankAccount(bool isJar, int currencyCode, string? ty
         }
     }
 
+    /// <summary>The operation is no longer listed, e.g. a hold the bank released.</summary>
+    public void Remove(string id)
+    {
+        lock (sync)
+        {
+            operations.RemoveAll(o => o.Id == id);
+        }
+    }
+
     internal IReadOnlyList<MonobankStatementItem> Statement(DateTimeOffset from, DateTimeOffset to, int maxItems)
     {
         var fromSeconds = from.ToUnixTimeSeconds();
