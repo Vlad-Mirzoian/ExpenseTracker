@@ -107,6 +107,9 @@ namespace ExpenseTracker.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset?>("GapFrom")
                         .HasColumnType("timestamp with time zone");
 
@@ -121,6 +124,13 @@ namespace ExpenseTracker.Data.Migrations
 
                     b.Property<int>("Kind")
                         .HasColumnType("integer");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("RetryAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset?>("SyncedUntil")
                         .HasColumnType("timestamp with time zone");

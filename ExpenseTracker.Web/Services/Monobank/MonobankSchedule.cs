@@ -14,6 +14,23 @@ public static class MonobankSchedule
     /// <summary>The wait after a network error or an unexpected answer.</summary>
     public static readonly TimeSpan ErrorDelay = TimeSpan.FromMinutes(5);
 
+    /// <summary>The longest wait of an account whose statement requests keep failing.</summary>
+    public static readonly TimeSpan MaxAccountRetryDelay = TimeSpan.FromHours(6);
+
+    /// <summary>
+    /// The wait of an account after <paramref name="failedAttempts"/> failed requests in a row:
+    /// <see cref="ErrorDelay"/>, doubled after each further failure, up to <see cref="MaxAccountRetryDelay"/>.
+    /// </summary>
+    public static TimeSpan AccountRetryDelay(int failedAttempts)
+    {
+        var delay = ErrorDelay;
+        for (var i = 1; i < failedAttempts && delay < MaxAccountRetryDelay; i++)
+        {
+            delay *= 2;
+        }
+        return delay < MaxAccountRetryDelay ? delay : MaxAccountRetryDelay;
+    }
+
     /// <summary>How often the list of accounts is read again.</summary>
     public static readonly TimeSpan ClientInfoInterval = TimeSpan.FromHours(24);
 

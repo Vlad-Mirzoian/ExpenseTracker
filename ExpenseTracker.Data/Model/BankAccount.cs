@@ -13,6 +13,7 @@ public class BankAccount
 {
     public const int ExternalIdMaxLength = 64;
     public const int TitleMaxLength = 100;
+    public const int LastErrorMaxLength = 500;
 
     /// <summary>ISO 4217 numeric code of the hryvnia. Only hryvnia accounts can count in the statistics.</summary>
     public const int Hryvnia = 980;
@@ -58,6 +59,18 @@ public class BankAccount
     public DateTimeOffset? GapFrom { get; set; }
 
     public DateTimeOffset? GapTo { get; set; }
+
+    /// <summary>
+    /// Statement requests for this account that failed in a row. The account waits longer after
+    /// each one, so it does not take the turns of the other accounts.
+    /// </summary>
+    public int FailedAttempts { get; set; }
+
+    /// <summary>The account is not synced before this time, after a failed request.</summary>
+    public DateTimeOffset? RetryAt { get; set; }
+
+    /// <summary>What went wrong with the last request for this account, for the user.</summary>
+    public string? LastError { get; set; }
 
     public bool CanCountInStats => CurrencyCode == Hryvnia;
 }

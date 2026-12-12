@@ -51,6 +51,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             account.Property(a => a.ExternalId).HasMaxLength(BankAccount.ExternalIdMaxLength);
             account.Property(a => a.Title).HasMaxLength(BankAccount.TitleMaxLength);
+            account.Property(a => a.LastError).HasMaxLength(BankAccount.LastErrorMaxLength);
             account.HasOne(a => a.Connection)
                 .WithMany(c => c.Accounts)
                 .HasForeignKey(a => a.UserId)

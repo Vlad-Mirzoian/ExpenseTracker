@@ -339,6 +339,41 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
     }
 
     [Fact]
+    public async Task An_account_Monobank_keeps_refusing_waits_longer_and_does_not_hold_up_the_other_accounts()
+    {
+        FakeMonobankAccount refused = null!;
+        var user = await SignUpAsync(bank: b => refused = b.AddCard(type: "white"));
+        App.Monobank.Override = request => request.RequestUri!.AbsolutePath.Contains(refused.Id, StringComparison.Ordinal)
+            ? FakeMonobank.Error(HttpStatusCode.BadRequest, "Invalid account")
+            : null;
+        try
+        {
+            await App.SyncForAsync(TimeSpan.FromMinutes(15));
+            user.Bank.Card.AddOperation(Now, -70_00, description: "Пізніша покупка");
+            await App.SyncForAsync(TimeSpan.FromMinutes(15));
+
+            // The other card is synced and polled as usual.
+            Assert.True(await App.WithDbAsync(db => db.Transactions.AnyAsync(t => t.UserId == user.Id && t.Description == "Пізніша покупка")));
+            var requests = App.Monobank.RequestsWithToken(user.MonobankToken);
+            // The refused card waits 5, 10, 20 minutes after its failures.
+            var refusedRequests = requests.Where(r => r.Account == refused.Id).ToList();
+            Assert.Equal(3, refusedRequests.Count);
+            // After its first failure the list of accounts is read again, in case it was closed.
+            Assert.Contains(requests, r => r.Path == "/personal/client-info" && r.Time > refusedRequests[0].Time);
+            Assert.Equal($"Біла картка ··{refused.Last4}: Monobank повернув помилку (400). Спробуємо ще раз за кілька хвилин. Показано збережені дані.",
+                (await user.Client.GetAsync("/")).MonobankText("error"));
+        }
+        finally
+        {
+            App.Monobank.Override = null;
+        }
+
+        await App.SyncForAsync(TimeSpan.FromMinutes(25));
+        Assert.Contains(App.Monobank.RequestsWithToken(user.MonobankToken), r => r.Account == refused.Id && r.Status == HttpStatusCode.OK);
+        Assert.Null((await user.Client.GetAsync("/")).MonobankAlert);
+    }
+
+    [Fact]
     public async Task Text_PostgreSQL_would_reject_is_cleaned_before_saving()
     {
         var user = await SignUpAsync();

@@ -134,11 +134,25 @@ public sealed class MonobankSyncService(
             // E.g. the import could not be saved. The other connections go on; this one waits.
             logger.LogError(ex, "Monobank sync step {Step} of user {UserId} failed", step, userId);
             db.ChangeTracker.Clear();
-            await db.MonobankConnections
-                .Where(c => c.UserId == userId)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(c => c.NextRequestAt, now + MonobankSchedule.ErrorDelay)
-                    .SetProperty(c => c.LastError, MonobankMessages.SyncFailed), cancellationToken);
+            if (account is not null)
+            {
+                // Probably something in this account's statement: the other accounts go on.
+                var attempts = account.FailedAttempts + 1;
+                await db.BankAccounts
+                    .Where(a => a.Id == account.Id)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(a => a.FailedAttempts, attempts)
+                        .SetProperty(a => a.RetryAt, now + MonobankSchedule.AccountRetryDelay(attempts))
+                        .SetProperty(a => a.LastError, MonobankMessages.SyncFailed), cancellationToken);
+            }
+            else
+            {
+                await db.MonobankConnections
+                    .Where(c => c.UserId == userId)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(c => c.NextRequestAt, now + MonobankSchedule.ErrorDelay)
+                        .SetProperty(c => c.LastError, MonobankMessages.SyncFailed), cancellationToken);
+            }
         }
         return step;
     }
@@ -173,6 +187,12 @@ public sealed class MonobankSyncService(
                     break;
             }
             connection.LastError = null;
+            if (account is not null)
+            {
+                account.FailedAttempts = 0;
+                account.RetryAt = null;
+                account.LastError = null;
+            }
         }
         catch (MonobankApiException ex) when (ex.IsInvalidToken)
         {
@@ -189,6 +209,21 @@ public sealed class MonobankSyncService(
         {
             // The address is the administrator's setting, not something the user can fix.
             logger.LogWarning("Monobank did not accept the webhook of user {UserId}: {Error}", userId, ex.Message);
+        }
+        catch (MonobankApiException ex) when (account is not null)
+        {
+            // Monobank answered, so the connection works; the request for this account did not.
+            // The account waits longer after each failure, and the other accounts go on.
+            logger.LogWarning("Monobank statement {Step} of account {AccountId} failed: {Error}", step, account.Id, ex.Message);
+            connection.LastError = null;
+            account.FailedAttempts++;
+            account.RetryAt = now + MonobankSchedule.AccountRetryDelay(account.FailedAttempts);
+            account.LastError = MonobankMessages.ApiError((int)ex.StatusCode);
+            if (account.FailedAttempts == 1)
+            {
+                // E.g. the card was closed: read the list of accounts again, which marks it inactive.
+                connection.LastClientInfoAt = null;
+            }
         }
         catch (MonobankApiException ex)
         {
@@ -266,7 +301,10 @@ public sealed class MonobankSyncService(
         }
 
         var historyStart = HistoryStart(now);
-        var accounts = connection.Accounts.Where(a => a.IsActive && a.IncludeInStats).ToList();
+        // An account waiting after failed requests does not take the turns of the others.
+        var accounts = connection.Accounts
+            .Where(a => a.IsActive && a.IncludeInStats && (a.RetryAt is null || a.RetryAt <= now))
+            .ToList();
         foreach (var account in accounts.Where(a => !a.BackfillDone && a.BackfilledFrom <= historyStart))
         {
             account.BackfillDone = true;

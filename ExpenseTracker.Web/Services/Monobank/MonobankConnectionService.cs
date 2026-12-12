@@ -108,6 +108,13 @@ public sealed class MonobankConnectionService(
         // The webhook belongs to the old token.
         connection.WebhookBaseUrl = null;
         connection.WebhookAttemptAt = null;
+        foreach (var account in connection.Accounts)
+        {
+            // The new token may well fix them.
+            account.FailedAttempts = 0;
+            account.RetryAt = null;
+            account.LastError = null;
+        }
         MonobankAccountMapper.Apply(connection, info, now);
         await db.SaveChangesAsync(cancellationToken);
         return OperationResult.Ok;
@@ -201,9 +208,13 @@ public sealed class MonobankConnectionService(
         var refreshPending = connection.RefreshRequestedAt is { } refresh
                              && counted.Any(a => a.SyncedUntil is null || a.SyncedUntil < refresh);
 
+        var accountError = counted.FirstOrDefault(a => a.LastError is not null) is { } failing
+            ? $"{failing.Title}: {failing.LastError}"
+            : null;
+
         return new MonobankStatus(
             TokenInvalid: connection.Status == MonobankConnectionStatus.InvalidToken,
-            LastError: connection.LastError,
+            LastError: connection.LastError ?? accountError,
             HasAccountsInStats: counted.Count > 0,
             UpdatedAt: updatedAt,
             LoadingHistory: counted.Any(a => !a.BackfillDone),
