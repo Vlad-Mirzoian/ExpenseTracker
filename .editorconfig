@@ -1,0 +1,28 @@
+root = true
+
+# Line endings are normalized by .gitattributes (* text=auto), so they are not set here.
+
+[*]
+indent_style = space
+
+[*.{cs,cshtml}]
+# Sources contain Ukrainian text. Without an explicit charset some editors save them in the
+# system code page (e.g. Windows-1251), and the compiler on Linux turns the text into U+FFFD.
+charset = utf-8-bom
+indent_size = 4
+
+[*.{json,yml,yaml}]
+charset = utf-8
+indent_size = 2
+
+[*.{csproj,props,targets,xml}]
+indent_size = 2
+
+[*.cs]
+dotnet_sort_system_directives_first = true
+csharp_new_line_before_open_brace = all
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+dotnet_style_qualification_for_field = false:suggestion
+dotnet_style_readonly_field = true:suggestion

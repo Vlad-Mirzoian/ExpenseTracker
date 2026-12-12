@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+п»їusing Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using System.ComponentModel.DataAnnotations;
 using System.Net.Http.Json;
@@ -16,20 +16,20 @@ namespace ExpenseTracker.Web.Pages.Auth
         }
 
         [BindProperty]
-        [Required(ErrorMessage = "Логін обов'язковий")]
-        [StringLength(25, MinimumLength = 4, ErrorMessage = "Логін має бути від 4 до 25 символів")]
-        [RegularExpression(@"^[a-zA-Z0-9_-]+$", ErrorMessage = "Логін може містити лише літери, цифри, підкреслення або дефіси")]
+        [Required(ErrorMessage = "Р›РѕРіС–РЅ РѕР±РѕРІ'СЏР·РєРѕРІРёР№")]
+        [StringLength(25, MinimumLength = 4, ErrorMessage = "Р›РѕРіС–РЅ РјР°С” Р±СѓС‚Рё РІС–Рґ 4 РґРѕ 25 СЃРёРјРІРѕР»С–РІ")]
+        [RegularExpression(@"^[a-zA-Z0-9_-]+$", ErrorMessage = "Р›РѕРіС–РЅ РјРѕР¶Рµ РјС–СЃС‚РёС‚Рё Р»РёС€Рµ Р»С–С‚РµСЂРё, С†РёС„СЂРё, РїС–РґРєСЂРµСЃР»РµРЅРЅСЏ Р°Р±Рѕ РґРµС„С–СЃРё")]
         public string Login { get; set; }
 
         [BindProperty]
-        [Required(ErrorMessage = "Пароль обов'язковий")]
-        [StringLength(25, MinimumLength = 8, ErrorMessage = "Пароль має бути від 8 до 25 символів")]
-        [RegularExpression(@"^(?=.*[A-Za-z])(?=.*\d).+$", ErrorMessage = "Пароль має містити принаймні одну літеру та одну цифру")]
+        [Required(ErrorMessage = "РџР°СЂРѕР»СЊ РѕР±РѕРІ'СЏР·РєРѕРІРёР№")]
+        [StringLength(25, MinimumLength = 8, ErrorMessage = "РџР°СЂРѕР»СЊ РјР°С” Р±СѓС‚Рё РІС–Рґ 8 РґРѕ 25 СЃРёРјРІРѕР»С–РІ")]
+        [RegularExpression(@"^(?=.*[A-Za-z])(?=.*\d).+$", ErrorMessage = "РџР°СЂРѕР»СЊ РјР°С” РјС–СЃС‚РёС‚Рё РїСЂРёРЅР°Р№РјРЅС– РѕРґРЅСѓ Р»С–С‚РµСЂСѓ С‚Р° РѕРґРЅСѓ С†РёС„СЂСѓ")]
         [DataType(DataType.Password)]
         public string Password { get; set; }
 
         [BindProperty]
-        [Required(ErrorMessage = "Токен обов'язковий")]
+        [Required(ErrorMessage = "РўРѕРєРµРЅ РѕР±РѕРІ'СЏР·РєРѕРІРёР№")]
         public string Token { get; set; }
 
         public string ErrorMessage { get; set; }
@@ -54,14 +54,14 @@ namespace ExpenseTracker.Web.Pages.Auth
                 else
                 {
                     var errorResponse = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                    ErrorMessage = errorResponse?.Message ?? "Помилка реєстрації. Перевірте введені дані.";
+                    ErrorMessage = errorResponse?.Message ?? "РџРѕРјРёР»РєР° СЂРµС”СЃС‚СЂР°С†С–С—. РџРµСЂРµРІС–СЂС‚Рµ РІРІРµРґРµРЅС– РґР°РЅС–.";
                     ModelState.AddModelError(string.Empty, ErrorMessage);
                     return Page();
                 }
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Помилка: {ex.Message}";
+                ErrorMessage = $"РџРѕРјРёР»РєР°: {ex.Message}";
                 ModelState.AddModelError(string.Empty, ErrorMessage);
                 return Page();
             }

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+п»їusing Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using System.Net.Http.Headers;
 using ExpenseTracker.API;
@@ -77,7 +77,7 @@ namespace ExpenseTracker.Web.Pages
 
             if (UserInformation.Id == Guid.Empty)
             {
-                ModelError = "Помилка: некоректний ідентифікатор користувача.";
+                ModelError = "РџРѕРјРёР»РєР°: РЅРµРєРѕСЂРµРєС‚РЅРёР№ С–РґРµРЅС‚РёС„С–РєР°С‚РѕСЂ РєРѕСЂРёСЃС‚СѓРІР°С‡Р°.";
                 return Page();
             }
 
@@ -86,7 +86,7 @@ namespace ExpenseTracker.Web.Pages
 
             if (!Categories.Any() && string.IsNullOrEmpty(ModelError))
             {
-                ModelError = "Категорії відсутні для користувача.";
+                ModelError = "РљР°С‚РµРіРѕСЂС–С— РІС–РґСЃСѓС‚РЅС– РґР»СЏ РєРѕСЂРёСЃС‚СѓРІР°С‡Р°.";
             }
 
             if (id.HasValue)
@@ -132,7 +132,7 @@ namespace ExpenseTracker.Web.Pages
                         _logger.LogWarning("Failed to fetch transactions for category {CategoryId}: {StatusCode}", id.Value, response.StatusCode);
                         var errorContent = await response.Content.ReadAsStringAsync();
                         _logger.LogWarning("Error details: {ErrorContent}", errorContent);
-                        ModelError = "Не вдалося завантажити транзакції.";
+                        ModelError = "РќРµ РІРґР°Р»РѕСЃСЏ Р·Р°РІР°РЅС‚Р°Р¶РёС‚Рё С‚СЂР°РЅР·Р°РєС†С–С—.";
                         Transactions = new List<TransactionDto>();
                         HasMoreTransactions = false;
                     }
@@ -140,7 +140,7 @@ namespace ExpenseTracker.Web.Pages
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Error fetching transactions for category {CategoryId}", id.Value);
-                    ModelError = "Помилка завантаження транзакцій.";
+                    ModelError = "РџРѕРјРёР»РєР° Р·Р°РІР°РЅС‚Р°Р¶РµРЅРЅСЏ С‚СЂР°РЅР·Р°РєС†С–Р№.";
                     Transactions = new List<TransactionDto>();
                     HasMoreTransactions = false;
                 }
@@ -184,7 +184,7 @@ namespace ExpenseTracker.Web.Pages
                 else
                 {
                     _logger.LogWarning("Failed to fetch transactions for chart: {StatusCode}", chartResponse.StatusCode);
-                    ModelError = "Не вдалося завантажити дані для графіків.";
+                    ModelError = "РќРµ РІРґР°Р»РѕСЃСЏ Р·Р°РІР°РЅС‚Р°Р¶РёС‚Рё РґР°РЅС– РґР»СЏ РіСЂР°С„С–РєС–РІ.";
                 }
 
                 return Page();
@@ -195,7 +195,7 @@ namespace ExpenseTracker.Web.Pages
 
                 if (!Transactions.Any() && string.IsNullOrEmpty(ModelError))
                 {
-                    ModelError = "Транзакції відсутні для користувача.";
+                    ModelError = "РўСЂР°РЅР·Р°РєС†С–С— РІС–РґСЃСѓС‚РЅС– РґР»СЏ РєРѕСЂРёСЃС‚СѓРІР°С‡Р°.";
                 }
                 var expenses = Transactions.Where(t => t.TransactionType == "Expense").ToList();
                 var income = Transactions.Where(t => t.TransactionType == "Income").ToList();
@@ -213,7 +213,7 @@ namespace ExpenseTracker.Web.Pages
                     .Select(g => new CategorySpendingInfo
                     {
                         CategoryId = g.Key,
-                        CategoryName = categoryNames.GetValueOrDefault(g.Key, "Невідома категорія"),
+                        CategoryName = categoryNames.GetValueOrDefault(g.Key, "РќРµРІС–РґРѕРјР° РєР°С‚РµРіРѕСЂС–СЏ"),
                         TotalAmount = g.Sum(x => Math.Abs(x.Transaction.Amount)),
                         Percentage = totalSpending > 0 ? (double)(g.Sum(x => Math.Abs(x.Transaction.Amount)) / totalSpending * 100) : 0,
                         IsBuiltIn = true
@@ -229,7 +229,7 @@ namespace ExpenseTracker.Web.Pages
                     .Select(g => new CategorySpendingInfo
                     {
                         CategoryId = g.Key,
-                        CategoryName = categoryNames.GetValueOrDefault(g.Key, "Невідома категорія"),
+                        CategoryName = categoryNames.GetValueOrDefault(g.Key, "РќРµРІС–РґРѕРјР° РєР°С‚РµРіРѕСЂС–СЏ"),
                         TotalAmount = g.Sum(x => x.Transaction.Amount),
                         Percentage = totalIncomeAmount > 0 ? (double)(g.Sum(x => x.Transaction.Amount) / totalIncomeAmount * 100) : 0,
                         IsBuiltIn = true
@@ -239,7 +239,7 @@ namespace ExpenseTracker.Web.Pages
 
                 if (!CategorySpending.Any() && !IncomeByCategory.Any() && Transactions.Any())
                 {
-                    ModelError = "Транзакції не відповідають жодній категорії.";
+                    ModelError = "РўСЂР°РЅР·Р°РєС†С–С— РЅРµ РІС–РґРїРѕРІС–РґР°СЋС‚СЊ Р¶РѕРґРЅС–Р№ РєР°С‚РµРіРѕСЂС–С—.";
                 }
 
                 return Page();
@@ -282,7 +282,7 @@ namespace ExpenseTracker.Web.Pages
                 }
             }
 
-            ModelError = "Помилка завантаження категорій з бази даних.";
+            ModelError = "РџРѕРјРёР»РєР° Р·Р°РІР°РЅС‚Р°Р¶РµРЅРЅСЏ РєР°С‚РµРіРѕСЂС–Р№ Р· Р±Р°Р·Рё РґР°РЅРёС….";
         }
 
         private async Task LoadTransactionsAsync(HttpClient client)
@@ -293,7 +293,7 @@ namespace ExpenseTracker.Web.Pages
 
             if (UserInformation.Id == Guid.Empty)
             {
-                ModelError = "Помилка: некоректний ідентифікатор користувача.";
+                ModelError = "РџРѕРјРёР»РєР°: РЅРµРєРѕСЂРµРєС‚РЅРёР№ С–РґРµРЅС‚РёС„С–РєР°С‚РѕСЂ РєРѕСЂРёСЃС‚СѓРІР°С‡Р°.";
                 Transactions = new List<TransactionDto>();
                 return;
             }
@@ -308,7 +308,7 @@ namespace ExpenseTracker.Web.Pages
                         Transactions = await response.Content.ReadFromJsonAsync<List<TransactionDto>>() ?? new List<TransactionDto>();
                         if (!Transactions.Any())
                         {
-                            ModelError = "Транзакції відсутні в базі даних для користувача.";
+                            ModelError = "РўСЂР°РЅР·Р°РєС†С–С— РІС–РґСЃСѓС‚РЅС– РІ Р±Р°Р·С– РґР°РЅРёС… РґР»СЏ РєРѕСЂРёСЃС‚СѓРІР°С‡Р°.";
                         }
                         return;
                     }
@@ -322,7 +322,7 @@ namespace ExpenseTracker.Web.Pages
                     else if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
                     {
                         Transactions = new List<TransactionDto>();
-                        ModelError = "Транзакції відсутні в базі даних для користувача.";
+                        ModelError = "РўСЂР°РЅР·Р°РєС†С–С— РІС–РґСЃСѓС‚РЅС– РІ Р±Р°Р·С– РґР°РЅРёС… РґР»СЏ РєРѕСЂРёСЃС‚СѓРІР°С‡Р°.";
                         return;
                     }
                     await Task.Delay(500 * attempt);
@@ -333,7 +333,7 @@ namespace ExpenseTracker.Web.Pages
                 }
             }
 
-            ModelError = "Помилка завантаження транзакцій з бази даних.";
+            ModelError = "РџРѕРјРёР»РєР° Р·Р°РІР°РЅС‚Р°Р¶РµРЅРЅСЏ С‚СЂР°РЅР·Р°РєС†С–Р№ Р· Р±Р°Р·Рё РґР°РЅРёС….";
             Transactions = new List<TransactionDto>();
         }
 
@@ -402,7 +402,7 @@ namespace ExpenseTracker.Web.Pages
 
             if (categoryId == Guid.Empty)
             {
-                ModelError = "Виберіть категорію.";
+                ModelError = "Р’РёР±РµСЂС–С‚СЊ РєР°С‚РµРіРѕСЂС–СЋ.";
                 return RedirectToPage(new { id = Request.Query["id"], pageNumber = PageNumber });
             }
 
@@ -425,11 +425,11 @@ namespace ExpenseTracker.Web.Pages
                 }
 
                 var errorContent = await response.Content.ReadAsStringAsync();
-                ModelError = $"Помилка оновлення категорії: {errorContent}";
+                ModelError = $"РџРѕРјРёР»РєР° РѕРЅРѕРІР»РµРЅРЅСЏ РєР°С‚РµРіРѕСЂС–С—: {errorContent}";
             }
             catch (Exception ex)
             {
-                ModelError = $"Помилка: {ex.Message}";
+                ModelError = $"РџРѕРјРёР»РєР°: {ex.Message}";
             }
 
             return RedirectToPage(new { id = Request.Query["id"], pageNumber = PageNumber });
@@ -446,7 +446,7 @@ namespace ExpenseTracker.Web.Pages
 
             if (string.IsNullOrWhiteSpace(NewCategoryName))
             {
-                ModelError = "Назва категорії не може бути порожньою.";
+                ModelError = "РќР°Р·РІР° РєР°С‚РµРіРѕСЂС–С— РЅРµ РјРѕР¶Рµ Р±СѓС‚Рё РїРѕСЂРѕР¶РЅСЊРѕСЋ.";
                 _logger.LogWarning("Empty category name provided");
                 return RedirectToPage(new { id = Request.Query["id"], pageNumber = PageNumber });
             }
@@ -472,12 +472,12 @@ namespace ExpenseTracker.Web.Pages
                 }
 
                 var errorContent = await response.Content.ReadAsStringAsync();
-                ModelError = $"Помилка створення категорії: {errorContent}";
+                ModelError = $"РџРѕРјРёР»РєР° СЃС‚РІРѕСЂРµРЅРЅСЏ РєР°С‚РµРіРѕСЂС–С—: {errorContent}";
                 _logger.LogWarning("Failed to create category {CategoryName}: {Error}", NewCategoryName, errorContent);
             }
             catch (Exception ex)
             {
-                ModelError = $"Помилка: {ex.Message}";
+                ModelError = $"РџРѕРјРёР»РєР°: {ex.Message}";
                 _logger.LogError(ex, "Error creating category {CategoryName}", NewCategoryName);
             }
 
@@ -553,7 +553,7 @@ namespace ExpenseTracker.Web.Pages
 
             if (!Guid.TryParse(categoryId, out var id))
             {
-                CategoryDeleteError = "Некоректний ідентифікатор категорії.";
+                CategoryDeleteError = "РќРµРєРѕСЂРµРєС‚РЅРёР№ С–РґРµРЅС‚РёС„С–РєР°С‚РѕСЂ РєР°С‚РµРіРѕСЂС–С—.";
                 return Page();
             }
 
@@ -571,22 +571,22 @@ namespace ExpenseTracker.Web.Pages
                 switch ((int)response.StatusCode)
                 {
                     case 404:
-                        CategoryDeleteError = "Категорію не знайдено.";
+                        CategoryDeleteError = "РљР°С‚РµРіРѕСЂС–СЋ РЅРµ Р·РЅР°Р№РґРµРЅРѕ.";
                         break;
                     case 403:
-                        CategoryDeleteError = "Неможливо видалити базову категорію або категорію іншого користувача.";
+                        CategoryDeleteError = "РќРµРјРѕР¶Р»РёРІРѕ РІРёРґР°Р»РёС‚Рё Р±Р°Р·РѕРІСѓ РєР°С‚РµРіРѕСЂС–СЋ Р°Р±Рѕ РєР°С‚РµРіРѕСЂС–СЋ С–РЅС€РѕРіРѕ РєРѕСЂРёСЃС‚СѓРІР°С‡Р°.";
                         break;
                     case 500:
-                        CategoryDeleteError = "Базова категорія 'Інше' не знайдена.";
+                        CategoryDeleteError = "Р‘Р°Р·РѕРІР° РєР°С‚РµРіРѕСЂС–СЏ 'Р†РЅС€Рµ' РЅРµ Р·РЅР°Р№РґРµРЅР°.";
                         break;
                     default:
-                        CategoryDeleteError = "Помилка сервера при видаленні категорії.";
+                        CategoryDeleteError = "РџРѕРјРёР»РєР° СЃРµСЂРІРµСЂР° РїСЂРё РІРёРґР°Р»РµРЅРЅС– РєР°С‚РµРіРѕСЂС–С—.";
                         break;
                 }
             }
             catch (Exception ex)
             {
-                CategoryDeleteError = "Помилка при з'єднанні з сервером.";
+                CategoryDeleteError = "РџРѕРјРёР»РєР° РїСЂРё Р·'С”РґРЅР°РЅРЅС– Р· СЃРµСЂРІРµСЂРѕРј.";
             }
 
             return Page();
@@ -601,7 +601,7 @@ namespace ExpenseTracker.Web.Pages
 
             if (!ModelState.IsValid)
             {
-                ChangeCredentialsError = "Будь ласка, виправте помилки у формі.";
+                ChangeCredentialsError = "Р‘СѓРґСЊ Р»Р°СЃРєР°, РІРёРїСЂР°РІС‚Рµ РїРѕРјРёР»РєРё Сѓ С„РѕСЂРјС–.";
                 return Page();
             }
 
@@ -624,7 +624,7 @@ namespace ExpenseTracker.Web.Pages
                 if (!response.IsSuccessStatusCode)
                 {
                     var error = JsonSerializer.Deserialize<Dictionary<string, string>>(responseContent);
-                    ChangeCredentialsError = error?.ContainsKey("message") == true ? error["message"] : "Не вдалося оновити дані.";
+                    ChangeCredentialsError = error?.ContainsKey("message") == true ? error["message"] : "РќРµ РІРґР°Р»РѕСЃСЏ РѕРЅРѕРІРёС‚Рё РґР°РЅС–.";
                     return Page();
                 }
 
@@ -639,7 +639,7 @@ namespace ExpenseTracker.Web.Pages
             }
             catch (Exception ex)
             {
-                ChangeCredentialsError = $"Помилка: {ex.Message}";
+                ChangeCredentialsError = $"РџРѕРјРёР»РєР°: {ex.Message}";
                 return Page();
             }
         }
