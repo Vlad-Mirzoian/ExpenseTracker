@@ -354,7 +354,7 @@ namespace ExpenseTracker.Web.Pages
                 {
                     try
                     {
-                        var response = await client.GetAsync($"api/monobank/transactions/{UserInformation.Id}");
+                        var response = await client.GetAsync("api/monobank/transactions");
                         if (response.IsSuccessStatusCode)
                         {
                             var transactions = await response.Content.ReadFromJsonAsync<List<TransactionDto>>() ?? new List<TransactionDto>();

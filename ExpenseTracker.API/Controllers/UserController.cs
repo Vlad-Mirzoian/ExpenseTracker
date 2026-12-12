@@ -101,11 +101,11 @@ namespace ExpenseTracker.API
                 return NotFound(new { message = "Користувача не знайдено" });
             }
 
+            // The (encrypted) Monobank token is never sent to clients.
             return Ok(new
             {
                 user.Id,
-                user.Login,
-                user.Token
+                user.Login
             });
         }
 

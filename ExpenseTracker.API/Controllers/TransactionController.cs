@@ -109,19 +109,23 @@ namespace ExpenseTracker.API
             }
 
             var category = await _categoryRepository.GetByIdAsync(request.CategoryId);
-            if (category != null && !category.IsBuiltIn)
+            if (category == null || !category.IsBuiltIn)
             {
-                return BadRequest("Base category must be built-in.");
+                return BadRequest("Base category must be an existing built-in category.");
             }
 
             var currentUserId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
-            var invalidUserTransactions = await _transactionRepository.FindAsync(t => request.TransactionIds.Contains(t.Id) && t.UserId != currentUserId);
-            if (invalidUserTransactions.Any())
+            var transactionIds = request.TransactionIds.Distinct().ToList();
+
+            // Every id must exist and belong to the caller. Unknown and foreign ids get the same
+            // answer, so the endpoint does not reveal other users' transactions.
+            var ownedTransactions = await _transactionRepository.FindAsync(t => transactionIds.Contains(t.Id) && t.UserId == currentUserId);
+            if (ownedTransactions.Count() != transactionIds.Count)
             {
-                return Forbid();
+                return NotFound("Transactions not found.");
             }
 
-            await _transactionRepository.UpdateCategoryForTransactionsAsync(request.CategoryId, request.TransactionIds);
+            await _transactionRepository.UpdateCategoryForTransactionsAsync(request.CategoryId, transactionIds, currentUserId);
             return NoContent();
         }
     }

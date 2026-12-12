@@ -48,7 +48,7 @@ namespace ExpenseTracker.API
             var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
             if (!category.IsBuiltIn && category.UserId != userId)
             {
-                return Forbid();
+                return NotFound();
             }
 
             var categoryDto = new CategoryDto
@@ -71,6 +71,18 @@ namespace ExpenseTracker.API
             }
 
             var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+            var parentIds = (createCategoryDto.ParentCategoryIds ?? new List<Guid>()).Distinct().ToList();
+
+            // Validate every parent before saving anything, so a bad request leaves no orphan category.
+            foreach (var parentId in parentIds)
+            {
+                var parent = await _categoryRepository.GetByIdAsync(parentId);
+                if (parent == null || !parent.IsBuiltIn)
+                {
+                    return BadRequest($"Invalid parent category ID: {parentId}");
+                }
+            }
+
             var category = new Category
             {
                 Id = Guid.NewGuid(),
@@ -82,17 +94,9 @@ namespace ExpenseTracker.API
 
             await _categoryRepository.AddAsync(category);
 
-            if (createCategoryDto.ParentCategoryIds != null && createCategoryDto.ParentCategoryIds.Any())
+            foreach (var parentId in parentIds)
             {
-                foreach (var parentId in createCategoryDto.ParentCategoryIds)
-                {
-                    var parent = await _categoryRepository.GetByIdAsync(parentId);
-                    if (parent == null || !parent.IsBuiltIn)
-                    {
-                        return BadRequest($"Invalid parent category ID: {parentId}");
-                    }
-                    await _categoryRepository.AddRelationshipAsync(category.Id, parentId);
-                }
+                await _categoryRepository.AddRelationshipAsync(category.Id, parentId);
             }
 
             var categoryDto = new CategoryDto
@@ -122,9 +126,15 @@ namespace ExpenseTracker.API
             }
 
             var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
-            if (category.IsBuiltIn || category.UserId != userId)
+            if (!category.IsBuiltIn && category.UserId != userId)
             {
-                return Forbid("Cannot modify built-in or other user's categories.");
+                // Another user's category: answer as if it does not exist.
+                return NotFound();
+            }
+            if (category.IsBuiltIn)
+            {
+                // Forbid() takes authentication scheme names, not a message: passing text caused a 500.
+                return Forbid();
             }
 
             var defaultCategory = await _categoryRepository.GetDefaultCategoryAsync();
@@ -134,12 +144,9 @@ namespace ExpenseTracker.API
             }
             var defaultCategoryId = defaultCategory.Id;
 
-            category.Name = updateCategoryDto.Name;
-            await _categoryRepository.UpdateAsync(category);
+            var newBaseCategoryIds = (updateCategoryDto.BaseCategoryIds ?? new List<Guid>()).Distinct().ToList();
 
-            var currentBaseCategoryIds = await _categoryRepository.GetBaseCategoryIdsAsync(id);
-            var newBaseCategoryIds = updateCategoryDto.BaseCategoryIds ?? new List<Guid>();
-
+            // Validate before changing anything, so a bad request does not leave a half-updated category.
             foreach (var baseCategoryId in newBaseCategoryIds)
             {
                 var baseCategory = await _categoryRepository.GetByIdAsync(baseCategoryId);
@@ -148,6 +155,11 @@ namespace ExpenseTracker.API
                     return BadRequest($"Invalid base category ID: {baseCategoryId}");
                 }
             }
+
+            category.Name = updateCategoryDto.Name;
+            await _categoryRepository.UpdateAsync(category);
+
+            var currentBaseCategoryIds = await _categoryRepository.GetBaseCategoryIdsAsync(id);
 
             var baseCategoriesToRemove = currentBaseCategoryIds.Except(newBaseCategoryIds).ToList();
             foreach (var baseCategoryId in baseCategoriesToRemove)
@@ -223,9 +235,13 @@ namespace ExpenseTracker.API
             }
 
             var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value);
-            if (category.IsBuiltIn || category.UserId != userId)
+            if (!category.IsBuiltIn && category.UserId != userId)
             {
-                return Forbid("Cannot delete built-in or other user's categories.");
+                return NotFound();
+            }
+            if (category.IsBuiltIn)
+            {
+                return Forbid();
             }
 
             var defaultCategory = await _categoryRepository.GetDefaultCategoryAsync();

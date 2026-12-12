@@ -12,7 +12,7 @@ namespace ExpenseTracker.API
         Task<List<Transaction>> GetTransactionsByCategoriesAsync(Guid categoryId, Guid userId, int pageNumber, int pageSize);
         Task RemoveTransactionCategoriesAsync(Guid categoryId, List<Guid> transactionIds);
         Task ReassignOrphanedTransactionsAsync(List<Guid> transactionIds, Guid defaultCategoryId);
-        Task UpdateCategoryForTransactionsAsync(Guid categoryId, List<Guid> transactionIds);
+        Task UpdateCategoryForTransactionsAsync(Guid categoryId, List<Guid> transactionIds, Guid userId);
         Task AddRangeAsync(IEnumerable<Transaction> transactions);
         Task AddTransactionCategoriesAsync(List<TransactionCategory> transactionCategories);
     }

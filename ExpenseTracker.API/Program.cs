@@ -71,13 +71,17 @@ builder.Services.AddDataProtection();
 var app = builder.Build();
 app.UseCors("AllowSpecific");
 
-app.UseSwagger();
-
-app.UseSwaggerUI(c =>
+// The API description is a development aid only; outside Development it is not exposed.
+if (app.Environment.IsDevelopment())
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "My API V1");
-    c.RoutePrefix = string.Empty;
-});
+    app.UseSwagger();
+
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "My API V1");
+        c.RoutePrefix = string.Empty;
+    });
+}
 
 app.UseRouting();
 

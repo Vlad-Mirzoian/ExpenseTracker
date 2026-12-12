@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.Security.Claims;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,20 +14,30 @@ namespace ExpenseTracker.API
         private readonly MonobankService _monobankService;
         private readonly IUserRepository _userRepository;
         private readonly IDataProtector _protector;
+        private readonly ILogger<MonobankController> _logger;
 
         public MonobankController(
             MonobankService monobankService,
             IUserRepository userRepository,
-            IDataProtectionProvider dataProtectionProvider)
+            IDataProtectionProvider dataProtectionProvider,
+            ILogger<MonobankController> logger)
         {
             _monobankService = monobankService;
             _userRepository = userRepository;
             _protector = dataProtectionProvider.CreateProtector("MonobankApiTokenProtector");
+            _logger = logger;
         }
 
-        [HttpGet("transactions/{userId}")]
-        public async Task<ActionResult<List<TransactionDto>>> GetMonobankTransactions(Guid userId)
+        // The user is always the caller: taking the id from the route let any signed-in user
+        // decrypt someone else's Monobank token and read their statement.
+        [HttpGet("transactions")]
+        public async Task<ActionResult<List<TransactionDto>>> GetMonobankTransactions()
         {
+            if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            {
+                return Unauthorized();
+            }
+
             try
             {
                 var user = await _userRepository.GetByIdAsync(userId);
@@ -43,7 +55,7 @@ namespace ExpenseTracker.API
                 {
                     decryptedToken = _protector.Unprotect(user.Token);
                 }
-                catch (Exception ex)
+                catch (CryptographicException)
                 {
                     return BadRequest("Помилка під час розшифрування токена.");
                 }
@@ -75,7 +87,9 @@ namespace ExpenseTracker.API
             }
             catch (Exception ex)
             {
-                return StatusCode(500, $"Помилка під час отримання транзакцій: {ex.Message}");
+                // Details go to the log only: exception messages may contain Monobank responses.
+                _logger.LogError(ex, "Failed to fetch Monobank transactions for user {UserId}", userId);
+                return StatusCode(500, "Помилка під час отримання транзакцій.");
             }
         }
     }

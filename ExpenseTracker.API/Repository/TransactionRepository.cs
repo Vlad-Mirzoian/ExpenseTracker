@@ -55,7 +55,7 @@ namespace ExpenseTracker.API
             return transactions;
         }
 
-        public async Task UpdateCategoryForTransactionsAsync(Guid categoryId, List<Guid> transactionIds)
+        public async Task UpdateCategoryForTransactionsAsync(Guid categoryId, List<Guid> transactionIds, Guid userId)
         {
             if (transactionIds == null || !transactionIds.Any())
             {
@@ -91,8 +91,10 @@ namespace ExpenseTracker.API
                     .Select(tc => new { tc.TransactionId, tc.CategoryId })
                     .ToListAsync();
 
+                // Only the owner's custom categories: without the user filter a transaction was
+                // linked to every user's custom category built on the same base category.
                 var validCustomCategoryIds = await _context.CategoryRelationships
-                    .Where(cr => cr.BaseCategoryId == categoryId)
+                    .Where(cr => cr.BaseCategoryId == categoryId && cr.CustomCategory.UserId == userId)
                     .Select(cr => cr.CustomCategoryId)
                     .ToListAsync();
 
@@ -218,7 +220,7 @@ namespace ExpenseTracker.API
 
         public async Task AddTransactionCategoriesAsync(List<TransactionCategory> transactionCategories)
         {
-            if (transactionCategories != null || !transactionCategories.Any())
+            if (transactionCategories == null || transactionCategories.Count == 0)
                 return;
 
             await _context.TransactionCategories.AddRangeAsync(transactionCategories);
