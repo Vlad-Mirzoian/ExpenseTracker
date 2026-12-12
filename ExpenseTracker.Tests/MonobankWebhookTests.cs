@@ -84,6 +84,30 @@ public sealed class MonobankWebhookTests(WebhookAppFixture fixture) : AppTestBas
     }
 
     [Fact]
+    public async Task An_event_that_cannot_be_imported_does_not_hold_up_the_others()
+    {
+        var user = await SignUpAsync();
+        await App.SyncForAsync(TimeSpan.FromSeconds(75));
+        // A time no date can hold: importing it throws.
+        var broken = new MonobankStatementItem { Id = "op-broken-" + Guid.NewGuid().ToString("N")[..8], Time = long.MaxValue / 2, Amount = -1_00 };
+        var good = user.Bank.Card.AddOperation(App.Time.GetUtcNow(), -20_00, description: "Справжня");
+
+        using var http = CreateClient();
+        (await PostEventAsync(http, user.Bank.WebHookUrl!, user.Bank.Card.Id, broken)).Dispose();
+        App.Time.Advance(TimeSpan.FromSeconds(1));
+        (await PostEventAsync(http, user.Bank.WebHookUrl!, user.Bank.Card.Id, good)).Dispose();
+        await App.SyncAsync();
+
+        Assert.True(await App.WithDbAsync(db => db.Transactions.AnyAsync(t => t.UserId == user.Id && t.ExternalId == good.Id)));
+        var events = await App.WithDbAsync(db => db.MonobankWebhookEvents
+            .Where(e => e.UserId == user.Id)
+            .OrderBy(e => e.ReceivedAt)
+            .Select(e => new { Processed = e.ProcessedAt != null, e.Error })
+            .ToListAsync());
+        Assert.Equal([(true, "Не вдалося імпортувати подію."), (true, null)], events.Select(e => (e.Processed, e.Error)));
+    }
+
+    [Fact]
     public async Task While_the_webhook_works_new_operations_are_polled_rarely()
     {
         var user = await SignUpAsync();

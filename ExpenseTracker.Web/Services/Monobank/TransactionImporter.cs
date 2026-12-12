@@ -70,7 +70,7 @@ public sealed class TransactionImporter(AppDbContext db)
     {
         var before = Snapshot(transaction);
 
-        transaction.Description = item.Description?.Trim() ?? string.Empty;
+        transaction.Description = MonobankText.Clean(item.Description)?.Trim() ?? string.Empty;
         transaction.Amount = item.Amount / 100m;
         transaction.OperationAmount = item.OperationAmount / 100m;
         transaction.OperationCurrencyCode = item.CurrencyCode;
@@ -114,5 +114,5 @@ public sealed class TransactionImporter(AppDbContext db)
     }
 
     private static string? Truncate(string? value, int maxLength) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Length <= maxLength ? value : value[..maxLength];
+        string.IsNullOrWhiteSpace(value) ? null : MonobankText.Truncate(value, maxLength);
 }

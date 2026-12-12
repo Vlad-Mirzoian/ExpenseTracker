@@ -10,7 +10,7 @@ internal static class MonobankAccountMapper
 {
     public static void Apply(MonobankConnection connection, MonobankClientInfo info, DateTimeOffset now)
     {
-        connection.ClientName = Truncate(info.Name, MonobankConnection.ClientNameMaxLength);
+        connection.ClientName = MonobankText.Truncate(info.Name, MonobankConnection.ClientNameMaxLength);
         connection.LastClientInfoAt = now;
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -76,13 +76,13 @@ internal static class MonobankAccountMapper
         };
         var number = card.MaskedPan.FirstOrDefault() ?? card.Iban;
         var suffix = number is { Length: >= 4 } ? " ··" + number[^4..] : string.Empty;
-        return Truncate(name + suffix + CurrencySuffix(card.CurrencyCode), BankAccount.TitleMaxLength)!;
+        return MonobankText.Truncate(name + suffix + CurrencySuffix(card.CurrencyCode), BankAccount.TitleMaxLength)!;
     }
 
     private static string JarTitle(MonobankJarInfo jar)
     {
         var title = string.IsNullOrWhiteSpace(jar.Title) ? "Банка" : $"Банка «{jar.Title.Trim()}»";
-        return Truncate(title + CurrencySuffix(jar.CurrencyCode), BankAccount.TitleMaxLength)!;
+        return MonobankText.Truncate(title + CurrencySuffix(jar.CurrencyCode), BankAccount.TitleMaxLength)!;
     }
 
     private static string CurrencySuffix(int currencyCode) =>
@@ -97,7 +97,4 @@ internal static class MonobankAccountMapper
         826 => "GBP",
         _ => currencyCode.ToString(System.Globalization.CultureInfo.InvariantCulture),
     };
-
-    private static string? Truncate(string? value, int maxLength) =>
-        value is null ? null : value.Length <= maxLength ? value : value[..maxLength];
 }

@@ -306,6 +306,63 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
     }
 
     [Fact]
+    public async Task An_unexpected_failure_of_one_user_neither_stops_the_others_nor_repeats_the_request()
+    {
+        var failing = await SignUpAsync();
+        var other = await SignUpAsync();
+        other.Bank.Card.AddOperation(Now - TimeSpan.FromHours(1), -30_00, description: "Інший користувач");
+        // Both are due in the same round, the failing one first.
+        App.Time.Advance(MonobankSchedule.RequestInterval);
+        await SetNextRequestAtAsync(failing, Now - TimeSpan.FromSeconds(2));
+        await SetNextRequestAtAsync(other, Now - TimeSpan.FromSeconds(1));
+        App.Monobank.Override = request => TokenOf(request) == failing.MonobankToken
+            ? throw new InvalidOperationException("Something nobody expected")
+            : null;
+        try
+        {
+            await App.SyncAsync();
+
+            Assert.True(await App.WithDbAsync(db => db.Transactions.AnyAsync(t => t.UserId == other.Id && t.Description == "Інший користувач")));
+            Assert.Equal("error", (await failing.Client.GetAsync("/")).MonobankAlert);
+            // The failed request used the slot: no new attempt for a while.
+            var attempts = App.Monobank.RequestsWithToken(failing.MonobankToken).Count;
+            await App.SyncForAsync(MonobankSchedule.ErrorDelay - TimeSpan.FromSeconds(30));
+            Assert.Equal(attempts, App.Monobank.RequestsWithToken(failing.MonobankToken).Count);
+        }
+        finally
+        {
+            App.Monobank.Override = null;
+        }
+
+        await App.SyncForAsync(TimeSpan.FromMinutes(1));
+        Assert.Null((await failing.Client.GetAsync("/")).MonobankAlert);
+    }
+
+    [Fact]
+    public async Task Text_PostgreSQL_would_reject_is_cleaned_before_saving()
+    {
+        var user = await SignUpAsync();
+        // A NUL character, and a comment one character too long that would be cut inside an emoji.
+        user.Bank.Card.Add(new MonobankStatementItem
+        {
+            Id = "op-text-" + Guid.NewGuid().ToString("N")[..8],
+            Time = (Now - TimeSpan.FromHours(1)).ToUnixTimeSeconds(),
+            Description = "Кава\0",
+            Mcc = 5814,
+            Amount = -50_00,
+            OperationAmount = -50_00,
+            CurrencyCode = 980,
+            Comment = new string('a', Transaction.CommentMaxLength - 1) + "🎉",
+        });
+
+        await App.SyncForAsync(TimeSpan.FromSeconds(75));
+
+        var saved = await App.WithDbAsync(db => db.Transactions.SingleAsync(t => t.UserId == user.Id));
+        Assert.Equal("Кава", saved.Description);
+        Assert.Equal(new string('a', Transaction.CommentMaxLength - 1), saved.Comment);
+    }
+
+    [Fact]
     public async Task Pages_never_call_Monobank()
     {
         var user = await SignUpAsync();
@@ -334,6 +391,11 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
 
     private static string? TokenOf(HttpRequestMessage request) =>
         request.Headers.TryGetValues("X-Token", out var values) ? values.Single() : null;
+
+    private Task SetNextRequestAtAsync(TestUser user, DateTimeOffset at) =>
+        App.WithDbAsync(db => db.MonobankConnections
+            .Where(c => c.UserId == user.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.NextRequestAt, at)));
 
     private Task<int> CountAsync(TestUser user) =>
         App.WithDbAsync(db => db.Transactions.CountAsync(t => t.UserId == user.Id));

@@ -56,12 +56,22 @@ public sealed class MonobankSyncService(
     /// <summary>Processed webhook events are kept this long for troubleshooting.</summary>
     public static readonly TimeSpan WebhookEventRetention = TimeSpan.FromDays(7);
 
+    private const string WebhookEventFailed = "Не вдалося імпортувати подію.";
+
     private MonobankOptions Options => options.Value;
 
     /// <summary>One round of the worker: webhook events, then every connection whose next request is due.</summary>
     public async Task RunDueAsync(CancellationToken cancellationToken = default)
     {
-        await ProcessWebhookEventsAsync(cancellationToken);
+        try
+        {
+            await ProcessWebhookEventsAsync(cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Processing Monobank webhook events failed");
+            db.ChangeTracker.Clear();
+        }
 
         var now = time.GetUtcNow();
         var due = await db.MonobankConnections
@@ -111,8 +121,37 @@ public sealed class MonobankSyncService(
             return SyncStep.None;
         }
 
-        // Monobank counts failed requests too: the slot is used whatever happens next.
+        // Monobank counts failed requests too: the slot is taken and saved before the request,
+        // so it holds whatever happens next.
         connection.NextRequestAt = now + MonobankSchedule.RequestInterval;
+        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await RunStepAsync(connection, step, account, token, now, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // E.g. the import could not be saved. The other connections go on; this one waits.
+            logger.LogError(ex, "Monobank sync step {Step} of user {UserId} failed", step, userId);
+            db.ChangeTracker.Clear();
+            await db.MonobankConnections
+                .Where(c => c.UserId == userId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(c => c.NextRequestAt, now + MonobankSchedule.ErrorDelay)
+                    .SetProperty(c => c.LastError, MonobankMessages.SyncFailed), cancellationToken);
+        }
+        return step;
+    }
+
+    /// <summary>
+    /// Makes the request of <paramref name="step"/> and saves its result. Answers of Monobank
+    /// and network errors are recorded on the connection; anything else is thrown.
+    /// </summary>
+    private async Task RunStepAsync(
+        MonobankConnection connection, SyncStep step, BankAccount? account, string token, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var userId = connection.UserId;
         try
         {
             switch (step)
@@ -166,7 +205,6 @@ public sealed class MonobankSyncService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return step;
     }
 
     /// <summary>
@@ -176,21 +214,35 @@ public sealed class MonobankSyncService(
     {
         var now = time.GetUtcNow();
         var events = await db.MonobankWebhookEvents
+            .AsNoTracking()
             .Where(e => e.ProcessedAt == null)
             .OrderBy(e => e.ReceivedAt)
             .Take(BatchSize)
             .ToListAsync(cancellationToken);
 
+        // Each event is saved on its own: one that cannot be imported must not hold up the rest.
         foreach (var webhookEvent in events)
         {
-            webhookEvent.ProcessedAt = now;
-            webhookEvent.Error = await ImportWebhookEventAsync(webhookEvent, cancellationToken);
-        }
-        if (events.Count > 0)
-        {
-            await db.SaveChangesAsync(cancellationToken);
             db.ChangeTracker.Clear();
+            db.MonobankWebhookEvents.Attach(webhookEvent);
+            try
+            {
+                webhookEvent.Error = await ImportWebhookEventAsync(webhookEvent, cancellationToken);
+                webhookEvent.ProcessedAt = now;
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Monobank webhook event {EventId} of user {UserId} could not be imported", webhookEvent.Id, webhookEvent.UserId);
+                db.ChangeTracker.Clear();
+                await db.MonobankWebhookEvents
+                    .Where(e => e.Id == webhookEvent.Id)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(e => e.ProcessedAt, now)
+                        .SetProperty(e => e.Error, WebhookEventFailed), cancellationToken);
+            }
         }
+        db.ChangeTracker.Clear();
 
         var keepAfter = now - WebhookEventRetention;
         await db.MonobankWebhookEvents

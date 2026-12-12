@@ -33,7 +33,7 @@ public sealed class FakeMonobank(TimeProvider clock) : HttpMessageHandler
     private readonly Dictionary<string, DateTimeOffset> lastRequestAt = [];
     private readonly HashSet<string> revokedTokens = [];
 
-    /// <summary>Answers instead of the bank when it returns a response; may throw to simulate a network error.</summary>
+    /// <summary>Answers instead of the bank when it returns a response; may throw to simulate a network error or a bug.</summary>
     public Func<HttpRequestMessage, HttpResponseMessage?>? Override { get; set; }
 
     /// <summary>How the bank checks a webhook address (the app sets it to call itself).</summary>
@@ -93,7 +93,7 @@ public sealed class FakeMonobank(TimeProvider clock) : HttpMessageHandler
         {
             response = Override?.Invoke(request) ?? await HandleAsync(request, token, now);
         }
-        catch (HttpRequestException)
+        catch (Exception)
         {
             Record(request, token, now, 0);
             throw;
@@ -279,7 +279,12 @@ public sealed class FakeMonobankAccount(bool isJar, int currencyCode, string? ty
     public MonobankStatementItem AddOperation(
         DateTimeOffset time, long amount, int mcc = 5411, string description = "Покупка", bool hold = false, string? id = null)
     {
-        var item = Item(id ?? "op" + Guid.NewGuid().ToString("N")[..16], time, amount, mcc, description, hold);
+        return Add(Item(id ?? "op" + Guid.NewGuid().ToString("N")[..16], time, amount, mcc, description, hold));
+    }
+
+    /// <summary>Adds an operation built by the test, e.g. with a comment or a counterparty.</summary>
+    public MonobankStatementItem Add(MonobankStatementItem item)
+    {
         lock (sync)
         {
             operations.Add(item);

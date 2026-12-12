@@ -10,6 +10,8 @@ internal static class MonobankMessages
 
     public const string Unavailable = "Monobank не відповідає. Спробуємо ще раз за кілька хвилин.";
 
+    public const string SyncFailed = "Не вдалося обробити дані з Monobank. Спробуємо ще раз за кілька хвилин.";
+
     public const string TokenNotAccepted = "Monobank не прийняв цей токен. Перевірте, що його скопійовано повністю.";
 
     public const string TooManyRequests = "Monobank дозволяє один запит на хвилину з цим токеном. Спробуйте ще раз за хвилину.";
