@@ -1,4 +1,5 @@
-﻿using System.Text.Encodings.Web;
+﻿using System.Security.Cryptography.X509Certificates;
+using System.Text.Encodings.Web;
 using System.Text.Unicode;
 using ExpenseTracker.Data;
 using ExpenseTracker.Web.Identity;
@@ -7,6 +8,7 @@ using ExpenseTracker.Web.Services.Monobank;
 using ExpenseTracker.Web.Services.Transactions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.WebEncoders;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,9 +24,20 @@ if (string.IsNullOrWhiteSpace(connectionString))
 }
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
-builder.Services.AddDataProtection()
+// Keys live in the database so that sign-in cookies and stored Monobank tokens survive restarts
+// and new containers. With a certificate configured the keys are also encrypted at rest.
+var dataProtection = builder.Services.AddDataProtection()
     .SetApplicationName("ExpenseTracker")
     .PersistKeysToDbContext<AppDbContext>();
+var keyCertificatePath = builder.Configuration["DataProtection:CertificatePath"];
+if (!string.IsNullOrWhiteSpace(keyCertificatePath))
+{
+    var keyCertificate = X509CertificateLoader.LoadPkcs12FromFile(
+        keyCertificatePath, builder.Configuration["DataProtection:CertificatePassword"]);
+    dataProtection
+        .ProtectKeysWithCertificate(keyCertificate)
+        .UnprotectKeysWithAnyCertificate(keyCertificate);
+}
 builder.Services.AddAppIdentity();
 builder.Services.AddRazorPages(options =>
 {
@@ -39,10 +52,16 @@ builder.Services.Configure<WebEncoderOptions>(options => options.TextEncoderSett
     new TextEncoderSettings(UnicodeRanges.BasicLatin, UnicodeRanges.Latin1Supplement, UnicodeRanges.Cyrillic, UnicodeRanges.GeneralPunctuation));
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddHttpClient<MonobankClient>(client =>
+builder.Services.AddOptions<MonobankOptions>()
+    .BindConfiguration(MonobankOptions.SectionName)
+    .ValidateDataAnnotations()
+    .Validate(MonobankOptions.HasValidBaseUrl, "Monobank:BaseUrl має бути абсолютною http(s)-адресою, що закінчується на «/».")
+    .ValidateOnStart();
+builder.Services.AddHttpClient<MonobankClient>((services, client) =>
 {
-    client.BaseAddress = new Uri("https://api.monobank.ua/");
-    client.Timeout = TimeSpan.FromSeconds(30);
+    var options = services.GetRequiredService<IOptions<MonobankOptions>>().Value;
+    client.BaseAddress = options.BaseUrl;
+    client.Timeout = options.RequestTimeout;
 });
 builder.Services.AddSingleton<MonobankTokenProtector>();
 builder.Services.AddScoped<MonobankStatementSync>();
@@ -50,6 +69,14 @@ builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<TransactionService>();
 
 var app = builder.Build();
+
+// For containers and single-instance deployments; off by default, so that a schema change is
+// applied on purpose (dotnet ef database update) rather than by whichever instance starts first.
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+}
 
 if (!app.Environment.IsDevelopment())
 {
@@ -70,4 +97,4 @@ app.UseAuthorization();
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
 
-app.Run();
+await app.RunAsync();
