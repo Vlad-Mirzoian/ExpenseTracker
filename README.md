@@ -67,3 +67,28 @@ dotnet ef database update --project ExpenseTracker.Data --startup-project Expens
 ```bash
 dotnet run --project ExpenseTracker.Web --launch-profile https   # https://localhost:7022
 ```
+
+## Тести
+
+```bash
+dotnet test
+```
+
+Інтеграційні тести (`ExpenseTracker.Tests`, xUnit v3) запускають застосунок у пам'яті з
+підробленими годинником і Monobank: реальних запитів до банку немає. Кожен клас тестів отримує
+власну базу PostgreSQL і накатує на неї міграції, тому міграції теж перевіряються.
+
+PostgreSQL для тестів береться так:
+
+- якщо задано змінну `ET_TEST_POSTGRES`, використовується цей сервер. Користувач має право
+  створювати бази. Створені бази видаляються після прогону:
+
+  ```bash
+  ET_TEST_POSTGRES="Host=localhost;Port=5432;Username=postgres;Password=<пароль>" dotnet test
+  ```
+
+- інакше [Testcontainers](https://dotnet.testcontainers.org/) піднімає контейнер `postgres:18-alpine`.
+  Для цього потрібен запущений Docker.
+
+`dotnet test` працює через Microsoft.Testing.Platform (увімкнено в `global.json`). Окремий набір
+можна запустити фільтром xUnit, наприклад `dotnet test -- --filter-class "*AuthTests"`.

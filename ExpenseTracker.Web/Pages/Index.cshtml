@@ -10,7 +10,7 @@
         <partial name="_Flash" />
         @if (Model.SyncFailed)
         {
-            <div role="alert" class="mb-4 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-yellow-800">
+            <div role="alert" data-sync-warning class="mb-4 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-yellow-800">
                 Не вдалося отримати нові транзакції з Monobank. Показано збережені дані.
             </div>
         }

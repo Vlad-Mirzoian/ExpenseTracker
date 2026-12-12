@@ -1,0 +1,74 @@
+﻿using System.Net;
+using AngleSharp.Html.Dom;
+using AngleSharp.Html.Parser;
+
+namespace ExpenseTracker.Tests.Infrastructure;
+
+/// <summary>
+/// A browser-like client for the Razor Pages: keeps cookies, takes the antiforgery token from the
+/// last page it loaded and posts forms with it.
+/// </summary>
+public sealed class PageClient(HttpClient http)
+{
+    private static readonly HtmlParser Parser = new();
+    private string? antiforgeryToken;
+
+    public async Task<PageResult> GetAsync(string url)
+    {
+        using var response = await http.GetAsync(url);
+        return await ReadAsync(response);
+    }
+
+    /// <summary>Posts a form. Load a page with a form first: its token is sent along.</summary>
+    public async Task<PageResult> PostAsync(string url, params (string Name, string Value)[] fields)
+    {
+        var token = antiforgeryToken ?? throw new InvalidOperationException("Load a page with a form before posting.");
+        var form = fields
+            .Select(f => KeyValuePair.Create(f.Name, f.Value))
+            .Append(KeyValuePair.Create("__RequestVerificationToken", token));
+        using var response = await http.PostAsync(url, new FormUrlEncodedContent(form));
+        return await ReadAsync(response);
+    }
+
+    /// <summary>Loads the page a redirect points to.</summary>
+    public Task<PageResult> FollowAsync(PageResult redirect) =>
+        GetAsync(redirect.RedirectPath ?? throw new InvalidOperationException($"Not a redirect: {redirect.Status}."));
+
+    private async Task<PageResult> ReadAsync(HttpResponseMessage response)
+    {
+        var html = await response.Content.ReadAsStringAsync();
+        var document = await Parser.ParseDocumentAsync(html);
+        var token = document.QuerySelector("input[name=__RequestVerificationToken]")?.GetAttribute("value");
+        if (token is not null)
+        {
+            antiforgeryToken = token;
+        }
+        return new PageResult(response.StatusCode, response.Headers.Location, document);
+    }
+}
+
+public sealed record PageResult(HttpStatusCode Status, Uri? Location, IHtmlDocument Document)
+{
+    /// <summary>The redirect target as a path with query, e.g. <c>/?categoryId=...</c>.</summary>
+    public string? RedirectPath => Location switch
+    {
+        null => null,
+        { IsAbsoluteUri: true } absolute => absolute.PathAndQuery,
+        var relative => relative.OriginalString,
+    };
+
+    public string? SuccessMessage => Document.QuerySelector("[data-flash=success]")?.TextContent.Trim();
+
+    public string? ErrorMessage => Document.QuerySelector("[data-flash=error]")?.TextContent.Trim();
+
+    public bool HasSyncWarning => Document.QuerySelector("[data-sync-warning]") is not null;
+
+    /// <summary>Validation messages next to fields and in the summary.</summary>
+    public IReadOnlyList<string> ValidationErrors => Document
+        .QuerySelectorAll(".field-validation-error, .validation-summary-errors li")
+        .Select(e => e.TextContent.Trim())
+        .Where(text => text.Length > 0)
+        .ToList();
+
+    public string Text => Document.Body?.TextContent ?? string.Empty;
+}

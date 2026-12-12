@@ -1,9 +1,9 @@
 ﻿@* Messages set by a POST handler before its redirect (Post/Redirect/Get). *@
 @if (TempData["Success"] is string success)
 {
-    <div role="status" class="mb-4 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-green-800">@success</div>
+    <div role="status" data-flash="success" class="mb-4 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-green-800">@success</div>
 }
 @if (TempData["Error"] is string error)
 {
-    <div role="alert" class="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-red-700">@error</div>
+    <div role="alert" data-flash="error" class="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-red-700">@error</div>
 }

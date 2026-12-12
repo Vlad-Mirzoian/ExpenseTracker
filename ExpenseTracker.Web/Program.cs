@@ -2,6 +2,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
 using ExpenseTracker.Data;
+using ExpenseTracker.Web;
 using ExpenseTracker.Web.Identity;
 using ExpenseTracker.Web.Services.Categories;
 using ExpenseTracker.Web.Services.Monobank;
@@ -16,14 +17,15 @@ var builder = WebApplication.CreateBuilder(args);
 // CreateBuilder already loads appsettings.json, appsettings.{Environment}.json, user-secrets
 // (Development) and environment variables in that order. Do not add the JSON files again:
 // a source added later wins, so values in appsettings.json would hide the secrets.
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-if (string.IsNullOrWhiteSpace(connectionString))
-{
-    throw new InvalidOperationException(
-        "ConnectionStrings:DefaultConnection не задано. Задайте його через dotnet user-secrets або змінну оточення ConnectionStrings__DefaultConnection (див. README).");
-}
+builder.Services.AddOptions<DatabaseOptions>()
+    .BindConfiguration(DatabaseOptions.SectionName)
+    .Configure<IConfiguration>((options, configuration) =>
+        options.ConnectionString = configuration.GetConnectionString("DefaultConnection"))
+    .Validate(options => !string.IsNullOrWhiteSpace(options.ConnectionString), DatabaseOptions.MissingConnectionStringMessage)
+    .ValidateOnStart();
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
+    options.UseNpgsql(services.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString));
 
-builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 // Keys live in the database so that sign-in cookies and stored Monobank tokens survive restarts
 // and new containers. With a certificate configured the keys are also encrypted at rest.
 var dataProtection = builder.Services.AddDataProtection()
@@ -72,7 +74,7 @@ var app = builder.Build();
 
 // For containers and single-instance deployments; off by default, so that a schema change is
 // applied on purpose (dotnet ef database update) rather than by whichever instance starts first.
-if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.MigrateOnStartup)
 {
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
