@@ -38,6 +38,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithOne(u => u.MonobankConnection)
                 .HasForeignKey<MonobankConnection>(c => c.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+            connection.Property(c => c.ClientId).HasMaxLength(MonobankConnection.ClientIdMaxLength);
+            connection.HasIndex(c => c.ClientId).IsUnique();
             connection.Property(c => c.ClientName).HasMaxLength(MonobankConnection.ClientNameMaxLength);
             connection.Property(c => c.LastError).HasMaxLength(MonobankConnection.LastErrorMaxLength);
             connection.Property(c => c.WebhookSecretHash).HasMaxLength(64);

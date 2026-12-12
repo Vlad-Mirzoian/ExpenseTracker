@@ -303,6 +303,10 @@ namespace ExpenseTracker.Data.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ClientId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("ClientName")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -345,6 +349,9 @@ namespace ExpenseTracker.Data.Migrations
                         .HasColumnType("character varying(64)");
 
                     b.HasKey("UserId");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique();
 
                     b.HasIndex("WebhookSecretHash")
                         .IsUnique();

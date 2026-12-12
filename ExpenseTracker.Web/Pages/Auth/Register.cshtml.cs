@@ -47,7 +47,7 @@ public sealed class RegisterModel(
         }
 
         var token = Input.MonobankToken.Trim();
-        var tokenCheck = await monobank.CheckTokenAsync(token, cancellationToken);
+        var tokenCheck = await monobank.CheckTokenAsync(token, cancellationToken: cancellationToken);
         if (tokenCheck.ClientInfo is not { } clientInfo)
         {
             ModelState.AddModelError("Input.MonobankToken", tokenCheck.Error!);

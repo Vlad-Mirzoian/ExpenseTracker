@@ -22,9 +22,18 @@ public static class MonobankWebhooks
 
     public static Uri Url(Uri publicBaseUrl, string secret) => new(publicBaseUrl, PathPrefix + secret);
 
-    public static bool IsOurUrl(Uri publicBaseUrl, string? webhookUrl) =>
-        webhookUrl is not null
-        && webhookUrl.StartsWith(new Uri(publicBaseUrl, PathPrefix).AbsoluteUri, StringComparison.Ordinal);
+    /// <summary>
+    /// Whether Monobank sends this connection's events to us: the URL is ours and carries the
+    /// connection's own secret (not, e.g., one of another user with the same token).
+    /// </summary>
+    public static bool IsConnectionUrl(Uri publicBaseUrl, string? secretHash, string? webhookUrl)
+    {
+        var prefix = new Uri(publicBaseUrl, PathPrefix).AbsoluteUri;
+        return secretHash is not null
+               && webhookUrl is not null
+               && webhookUrl.StartsWith(prefix, StringComparison.Ordinal)
+               && HashSecret(webhookUrl[prefix.Length..]) == secretHash;
+    }
 
     public static string NewSecret() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 

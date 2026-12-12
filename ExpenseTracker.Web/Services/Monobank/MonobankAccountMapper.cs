@@ -10,6 +10,10 @@ internal static class MonobankAccountMapper
 {
     public static void Apply(MonobankConnection connection, MonobankClientInfo info, DateTimeOffset now)
     {
+        if (info.ClientId is { Length: > 0 and <= MonobankConnection.ClientIdMaxLength } clientId)
+        {
+            connection.ClientId = clientId;
+        }
         connection.ClientName = MonobankText.Truncate(info.Name, MonobankConnection.ClientNameMaxLength);
         connection.LastClientInfoAt = now;
 

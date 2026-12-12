@@ -45,12 +45,21 @@ public sealed class MonobankConnectionService(
 {
     private MonobankOptions Options => options.Value;
 
-    /// <summary>Asks Monobank for client-info. Uses this token's one request per minute.</summary>
-    public async Task<TokenCheck> CheckTokenAsync(string token, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Asks Monobank for client-info. Uses this token's one request per minute. A Monobank account
+    /// already connected to another user is refused.
+    /// </summary>
+    /// <param name="userId">The user who replaces the token; <c>null</c> at sign-up.</param>
+    public async Task<TokenCheck> CheckTokenAsync(string token, Guid? userId = null, CancellationToken cancellationToken = default)
     {
         try
         {
-            return new TokenCheck(await client.GetClientInfoAsync(token, cancellationToken), null);
+            var info = await client.GetClientInfoAsync(token, cancellationToken);
+            if (await IsConnectedToAnotherUserAsync(info.ClientId, userId, cancellationToken))
+            {
+                return new TokenCheck(null, MonobankMessages.AlreadyConnected);
+            }
+            return new TokenCheck(info, null);
         }
         catch (MonobankApiException ex) when (ex.IsInvalidToken)
         {
@@ -67,6 +76,12 @@ public sealed class MonobankConnectionService(
             return new TokenCheck(null, MonobankMessages.CannotReach);
         }
     }
+
+    /// <summary>Whether another user's connection has this Monobank client id.</summary>
+    public Task<bool> IsConnectedToAnotherUserAsync(string? clientId, Guid? userId, CancellationToken cancellationToken = default) =>
+        string.IsNullOrEmpty(clientId)
+            ? Task.FromResult(false)
+            : db.MonobankConnections.AnyAsync(c => c.ClientId == clientId && (userId == null || c.UserId != userId), cancellationToken);
 
     /// <summary>A new connection with the accounts from a successful <see cref="CheckTokenAsync"/>.</summary>
     public MonobankConnection CreateConnection(string token, MonobankClientInfo info)
@@ -94,7 +109,7 @@ public sealed class MonobankConnectionService(
             return OperationResult.NotFound("Підключення до Monobank не знайдено.");
         }
 
-        var check = await CheckTokenAsync(token, cancellationToken);
+        var check = await CheckTokenAsync(token, userId, cancellationToken);
         if (check.ClientInfo is not { } info)
         {
             return OperationResult.Invalid(check.Error!);

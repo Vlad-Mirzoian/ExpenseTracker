@@ -94,6 +94,56 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
     }
 
     [Fact]
+    public async Task A_Monobank_account_is_connected_to_one_user_only()
+    {
+        var first = await SignUpAsync();
+        var otherTokenOfTheSameClient = NewToken();
+        App.Monobank.AddClient(otherTokenOfTheSameClient, first.Bank);
+        var second = await SignUpAsync();
+
+        foreach (var token in new[] { first.MonobankToken, otherTokenOfTheSameClient })
+        {
+            App.Time.Advance(MonobankSchedule.RequestInterval);
+            var client = App.CreatePageClient();
+            var userName = NewUserName();
+            await client.GetAsync("/Auth/Register");
+            var page = await client.PostAsync("/Auth/Register",
+                ("Input.UserName", userName),
+                ("Input.Password", Password),
+                ("Input.ConfirmPassword", Password),
+                ("Input.MonobankToken", token));
+            Assert.Contains("Цей рахунок Monobank уже підключено до іншого облікового запису.", page.ValidationErrors);
+            Assert.False(await App.WithDbAsync(db => db.Users.AnyAsync(u => u.UserName == userName)));
+        }
+
+        App.Time.Advance(MonobankSchedule.RequestInterval);
+        await second.Client.GetAsync("/Account/Settings");
+        var replaced = await second.Client.PostAsync("/Account/Settings?handler=ChangeToken", ("ChangeToken.NewToken", otherTokenOfTheSameClient));
+        Assert.Contains("Цей рахунок Monobank уже підключено до іншого облікового запису.", replaced.ValidationErrors);
+    }
+
+    [Fact]
+    public async Task An_account_connected_twice_before_the_rule_stays_with_the_user_who_reads_it_first()
+    {
+        // As before the rule: the first connection does not know its client id yet.
+        var first = await SignUpAsync();
+        await App.WithDbAsync(db => db.MonobankConnections
+            .Where(c => c.UserId == first.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.ClientId, (string?)null)));
+        var token = NewToken();
+        App.Monobank.AddClient(token, first.Bank);
+        var second = await SignUpAsync(token);
+
+        App.Time.Advance(MonobankSchedule.ClientInfoInterval);
+        await App.SyncForAsync(TimeSpan.FromMinutes(2));
+
+        var page = await first.Client.GetAsync("/");
+        Assert.Equal("token-invalid", page.MonobankAlert);
+        Assert.StartsWith("Цей рахунок Monobank уже підключено до іншого облікового запису.", page.MonobankText("token-invalid"));
+        Assert.Null((await second.Client.GetAsync("/")).MonobankAlert);
+    }
+
+    [Fact]
     public async Task Mistakes_in_the_form_are_reported_without_asking_Monobank()
     {
         var existing = await SignUpAsync();

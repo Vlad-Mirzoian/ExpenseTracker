@@ -15,6 +15,7 @@ public class MonobankConnection
 {
     public const int ClientNameMaxLength = 200;
     public const int LastErrorMaxLength = 500;
+    public const int ClientIdMaxLength = 64;
 
     public Guid UserId { get; set; }
 
@@ -28,6 +29,12 @@ public class MonobankConnection
     public DateTimeOffset CreatedAt { get; set; }
 
     public MonobankConnectionStatus Status { get; set; }
+
+    /// <summary>
+    /// Monobank's id of the client (from client-info). A Monobank account is connected to one
+    /// user only: its tokens share one rate limit and one webhook.
+    /// </summary>
+    public string? ClientId { get; set; }
 
     /// <summary>The account holder's name from client-info.</summary>
     public string? ClientName { get; set; }

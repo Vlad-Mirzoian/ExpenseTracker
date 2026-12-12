@@ -14,6 +14,11 @@ internal static class MonobankMessages
 
     public const string TokenNotAccepted = "Monobank не прийняв цей токен. Перевірте, що його скопійовано повністю.";
 
+    public const string AlreadyConnected = "Цей рахунок Monobank уже підключено до іншого облікового запису.";
+
+    public const string AlreadyConnectedElsewhere =
+        "Цей рахунок Monobank уже підключено до іншого облікового запису. Вкажіть у налаштуваннях токен свого рахунку.";
+
     public const string TooManyRequests = "Monobank дозволяє один запит на хвилину з цим токеном. Спробуйте ще раз за хвилину.";
 
     public const string CannotReach = "Не вдалося зв'язатися з Monobank. Спробуйте пізніше.";

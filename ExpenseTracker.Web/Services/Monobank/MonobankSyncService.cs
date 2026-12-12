@@ -207,7 +207,10 @@ public sealed class MonobankSyncService(
                     await FetchBackfillAsync(account!, token, now, cancellationToken);
                     break;
             }
-            connection.LastError = null;
+            if (connection.Status == MonobankConnectionStatus.Active)
+            {
+                connection.LastError = null;
+            }
             if (account is not null)
             {
                 account.FailedAttempts = 0;
@@ -411,10 +414,22 @@ public sealed class MonobankSyncService(
     private async Task ReadClientInfoAsync(MonobankConnection connection, string token, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var info = await client.GetClientInfoAsync(token, cancellationToken);
+        if (info.ClientId is { Length: > 0 } clientId
+            && connection.ClientId != clientId
+            && await db.MonobankConnections.AnyAsync(c => c.ClientId == clientId && c.UserId != connection.UserId, cancellationToken))
+        {
+            // Connected before each Monobank account could have only one user (or the token was
+            // replaced by one of someone else's account): the other user keeps it.
+            logger.LogWarning("The Monobank account of user {UserId} is connected to another user", connection.UserId);
+            connection.Status = MonobankConnectionStatus.InvalidToken;
+            connection.LastError = MonobankMessages.AlreadyConnectedElsewhere;
+            return;
+        }
         MonobankAccountMapper.Apply(connection, info, now);
 
         // Monobank turns the webhook off after failed deliveries; then it has to be set again.
-        if (Options.WebhooksEnabled && !MonobankWebhooks.IsOurUrl(Options.PublicBaseUrl!, info.WebHookUrl))
+        if (Options.WebhooksEnabled
+            && !MonobankWebhooks.IsConnectionUrl(Options.PublicBaseUrl!, connection.WebhookSecretHash, info.WebHookUrl))
         {
             connection.WebhookBaseUrl = null;
         }

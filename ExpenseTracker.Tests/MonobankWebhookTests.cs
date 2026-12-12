@@ -108,6 +108,24 @@ public sealed class MonobankWebhookTests(WebhookAppFixture fixture) : AppTestBas
     }
 
     [Fact]
+    public async Task A_webhook_Monobank_now_sends_to_another_secret_is_registered_again()
+    {
+        var user = await SignUpAsync();
+        await App.SyncForAsync(TimeSpan.FromSeconds(75));
+        // E.g. another user registered the same token before that was refused.
+        var foreign = WebhookPrefix + MonobankWebhooks.NewSecret();
+        user.Bank.WebHookUrl = foreign;
+
+        App.Time.Advance(MonobankSchedule.ClientInfoInterval);
+        await App.SyncForAsync(TimeSpan.FromMinutes(3));
+
+        Assert.StartsWith(WebhookPrefix, user.Bank.WebHookUrl);
+        Assert.NotEqual(foreign, user.Bank.WebHookUrl);
+        using var http = CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(new Uri(user.Bank.WebHookUrl!).PathAndQuery)).StatusCode);
+    }
+
+    [Fact]
     public async Task While_the_webhook_works_new_operations_are_polled_rarely()
     {
         var user = await SignUpAsync();
