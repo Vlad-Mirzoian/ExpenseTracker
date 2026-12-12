@@ -1,7 +1,8 @@
 ﻿namespace ExpenseTracker.Web.Services.Monobank;
 
 /// <summary>
-/// The answer of <c>GET /personal/client-info</c>. Amounts are in minor units.
+/// The answer of <c>GET /personal/client-info</c>. Amounts are in minor units. A list that comes
+/// as JSON <c>null</c> is read as empty.
 /// </summary>
 public sealed class MonobankClientInfo
 {
@@ -12,9 +13,9 @@ public sealed class MonobankClientInfo
     /// <summary>The webhook URL set for this token; empty when there is none.</summary>
     public string? WebHookUrl { get; init; }
 
-    public List<MonobankAccountInfo> Accounts { get; init; } = [];
+    public List<MonobankAccountInfo> Accounts { get; init => field = value ?? []; } = [];
 
-    public List<MonobankJarInfo> Jars { get; init; } = [];
+    public List<MonobankJarInfo> Jars { get; init => field = value ?? []; } = [];
 }
 
 public sealed class MonobankAccountInfo
@@ -26,7 +27,7 @@ public sealed class MonobankAccountInfo
 
     public int CurrencyCode { get; init; }
 
-    public List<string> MaskedPan { get; init; } = [];
+    public List<string> MaskedPan { get; init => field = value ?? []; } = [];
 
     public string? Iban { get; init; }
 }

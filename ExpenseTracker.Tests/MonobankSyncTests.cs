@@ -41,6 +41,41 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
     }
 
     [Fact]
+    public async Task Lists_that_come_as_null_are_read_as_empty()
+    {
+        var token = NewToken();
+        App.Monobank.AddClient(token, withCard: false);
+        App.Monobank.Override = request => request.Headers.TryGetValues("X-Token", out var values) && values.Single() == token
+            ? new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"clientId":"nulls","name":"Без банок","webHookUrl":"","accounts":[{"id":"acc-nulls","currencyCode":980,"type":"black","maskedPan":null}],"jars":null}""",
+                    System.Text.Encoding.UTF8, "application/json"),
+            }
+            : null;
+        try
+        {
+            var client = App.CreatePageClient();
+            await client.GetAsync("/Auth/Register");
+            var result = await client.PostAsync("/Auth/Register",
+                ("Input.UserName", NewUserName()),
+                ("Input.Password", Password),
+                ("Input.ConfirmPassword", Password),
+                ("Input.MonobankToken", token));
+            Assert.Equal("/", result.RedirectPath);
+        }
+        finally
+        {
+            App.Monobank.Override = null;
+        }
+
+        Assert.Equal("Чорна картка", await App.WithDbAsync(db => db.BankAccounts
+            .Where(a => a.ExternalId == "acc-nulls")
+            .Select(a => a.Title)
+            .SingleAsync()));
+    }
+
+    [Fact]
     public async Task A_token_Monobank_rejects_is_a_form_error_and_creates_nothing()
     {
         var client = App.CreatePageClient();
