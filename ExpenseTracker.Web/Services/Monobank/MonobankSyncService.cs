@@ -75,7 +75,9 @@ public sealed class MonobankSyncService(
 
         var now = time.GetUtcNow();
         var due = await db.MonobankConnections
-            .Where(c => c.Status == MonobankConnectionStatus.Active && c.NextRequestAt <= now)
+            .Where(c => c.Status == MonobankConnectionStatus.Active
+                        && c.NextRequestAt <= now
+                        && (c.IdleUntil == null || c.IdleUntil <= now))
             .OrderBy(c => c.NextRequestAt)
             .Select(c => c.UserId)
             .Take(BatchSize)
@@ -95,7 +97,10 @@ public sealed class MonobankSyncService(
         var connection = await db.MonobankConnections
             .Include(c => c.Accounts)
             .SingleOrDefaultAsync(c => c.UserId == userId, cancellationToken);
-        if (connection is null || connection.Status != MonobankConnectionStatus.Active || connection.NextRequestAt > now)
+        if (connection is null
+            || connection.Status != MonobankConnectionStatus.Active
+            || connection.NextRequestAt > now
+            || connection.IdleUntil > now)
         {
             return SyncStep.None;
         }
@@ -104,6 +109,13 @@ public sealed class MonobankSyncService(
         if (step == SyncStep.None)
         {
             await db.SaveChangesAsync(cancellationToken);
+            // Leave the connection alone until something is due, so idle connections do not fill
+            // every round. Not if the user asked for an update meanwhile: that must not wait.
+            var idleUntil = NextDueAt(connection, now);
+            var refreshSeen = connection.RefreshRequestedAt;
+            await db.MonobankConnections
+                .Where(c => c.UserId == userId && c.RefreshRequestedAt == refreshSeen)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.IdleUntil, idleUntil), cancellationToken);
             return step;
         }
 
@@ -124,6 +136,7 @@ public sealed class MonobankSyncService(
         // Monobank counts failed requests too: the slot is taken and saved before the request,
         // so it holds whatever happens next.
         connection.NextRequestAt = now + MonobankSchedule.RequestInterval;
+        connection.IdleUntil = null;
         await db.SaveChangesAsync(cancellationToken);
         try
         {
@@ -335,6 +348,38 @@ public sealed class MonobankSyncService(
             .OrderByDescending(a => a.BackfilledFrom)
             .FirstOrDefault();
         return backfill is null ? (SyncStep.None, null) : (SyncStep.Backfill, backfill);
+    }
+
+    /// <summary>
+    /// When <see cref="Plan"/> will next find something to do, if nothing changes meanwhile; at
+    /// most <see cref="MonobankSchedule.MaxIdle"/> ahead.
+    /// </summary>
+    private DateTimeOffset NextDueAt(MonobankConnection connection, DateTimeOffset now)
+    {
+        var next = now + MonobankSchedule.MaxIdle;
+        if (connection.LastClientInfoAt is { } clientInfoAt)
+        {
+            next = Min(next, clientInfoAt + MonobankSchedule.ClientInfoInterval);
+        }
+        if (Options.WebhooksEnabled && !IsWebhookActive(connection) && connection.WebhookAttemptAt is { } attemptAt)
+        {
+            next = Min(next, attemptAt + MonobankSchedule.WebhookRetryInterval);
+        }
+
+        var pollInterval = IsWebhookActive(connection) ? MonobankSchedule.WebhookPollInterval : Options.PollInterval;
+        foreach (var account in connection.Accounts.Where(a => a.IsActive && a.IncludeInStats))
+        {
+            if (account.RetryAt is { } retryAt && retryAt > now)
+            {
+                next = Min(next, retryAt);
+            }
+            else if (account.SyncedUntil is { } syncedUntil)
+            {
+                next = Min(next, syncedUntil + pollInterval);
+            }
+        }
+        // Never «due now»: the plan has just found nothing to do.
+        return Max(next, now + MonobankSchedule.TickInterval);
     }
 
     private async Task ReadClientInfoAsync(MonobankConnection connection, string token, DateTimeOffset now, CancellationToken cancellationToken)

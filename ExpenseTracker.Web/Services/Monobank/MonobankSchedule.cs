@@ -43,6 +43,12 @@ public static class MonobankSchedule
     /// <summary>Every forward window starts this much before the end of the previous one, for late operations.</summary>
     public static readonly TimeSpan ForwardOverlap = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// The longest a connection with nothing to do is left alone, so it still notices what changed
+    /// without a wake-up (e.g. new settings after a restart).
+    /// </summary>
+    public static readonly TimeSpan MaxIdle = TimeSpan.FromHours(1);
+
     /// <summary>How often the worker looks for due work.</summary>
     public static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(15);
 }

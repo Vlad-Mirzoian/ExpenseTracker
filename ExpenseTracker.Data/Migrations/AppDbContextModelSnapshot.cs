@@ -303,6 +303,9 @@ namespace ExpenseTracker.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("IdleUntil")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("LastClientInfoAt")
                         .HasColumnType("timestamp with time zone");
 

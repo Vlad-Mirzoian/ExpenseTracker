@@ -105,6 +105,7 @@ public sealed class MonobankConnectionService(
         connection.Status = MonobankConnectionStatus.Active;
         connection.LastError = null;
         connection.NextRequestAt = now + MonobankSchedule.RequestInterval;
+        connection.IdleUntil = null;
         // The webhook belongs to the old token.
         connection.WebhookBaseUrl = null;
         connection.WebhookAttemptAt = null;
@@ -136,6 +137,10 @@ public sealed class MonobankConnectionService(
             account.IncludeInStats = account.CanCountInStats && accountIds.Contains(account.Id);
         }
         await db.SaveChangesAsync(cancellationToken);
+        // A newly counted account is synced at the next turn.
+        await db.MonobankConnections
+            .Where(c => c.UserId == userId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.IdleUntil, (DateTimeOffset?)null), cancellationToken);
         return OperationResult.Ok;
     }
 
@@ -148,7 +153,9 @@ public sealed class MonobankConnectionService(
         var now = time.GetUtcNow();
         var updated = await db.MonobankConnections
             .Where(c => c.UserId == userId && c.Status == MonobankConnectionStatus.Active)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.RefreshRequestedAt, now), cancellationToken);
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(c => c.RefreshRequestedAt, now)
+                .SetProperty(c => c.IdleUntil, (DateTimeOffset?)null), cancellationToken);
         if (updated == 0)
         {
             return null;

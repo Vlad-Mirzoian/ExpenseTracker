@@ -38,6 +38,13 @@ public class MonobankConnection
     /// </summary>
     public DateTimeOffset NextRequestAt { get; set; }
 
+    /// <summary>
+    /// Nothing is due before this time: the background sync does not look at the connection until
+    /// then. Set when a turn finds nothing to do; cleared by anything that makes new work (asking
+    /// for an update, choosing accounts, a new token).
+    /// </summary>
+    public DateTimeOffset? IdleUntil { get; set; }
+
     /// <summary>When the list of accounts was last read (client-info).</summary>
     public DateTimeOffset? LastClientInfoAt { get; set; }
 
