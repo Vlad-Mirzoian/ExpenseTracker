@@ -1,0 +1,35 @@
+# Local run in containers: docker compose up --build, then http://localhost:8080.
+# POSTGRES_PASSWORD comes from the environment or from a .env file next to this file.
+name: expense-tracker
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: expensetracker
+      POSTGRES_USER: expensetracker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the environment or in .env}
+    volumes:
+      # Since version 18 the image keeps its data in /var/lib/postgresql/<major>/docker.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username=expensetracker --dbname=expensetracker"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  web:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__DefaultConnection: "Host=db;Database=expensetracker;Username=expensetracker;Password=${POSTGRES_PASSWORD}"
+      Database__MigrateOnStartup: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+volumes:
+  db-data:

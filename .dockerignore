@@ -1,0 +1,9 @@
+# Send only what the image needs: secrets, local settings, tests and build output stay out.
+*
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!ExpenseTracker.Data/
+!ExpenseTracker.Web/
+**/bin/
+**/obj/

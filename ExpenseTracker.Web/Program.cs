@@ -54,6 +54,7 @@ builder.Services.Configure<WebEncoderOptions>(options => options.TextEncoderSett
     new TextEncoderSettings(UnicodeRanges.BasicLatin, UnicodeRanges.Latin1Supplement, UnicodeRanges.Cyrillic, UnicodeRanges.GeneralPunctuation));
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
 builder.Services.AddOptions<MonobankOptions>()
     .BindConfiguration(MonobankOptions.SectionName)
     .ValidateDataAnnotations()
@@ -98,5 +99,7 @@ app.UseAuthorization();
 
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
+// For container orchestrators and uptime checks: 200 "Healthy" when the database answers.
+app.MapHealthChecks("/health").AllowAnonymous();
 
 await app.RunAsync();

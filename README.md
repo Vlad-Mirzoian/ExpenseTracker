@@ -68,6 +68,59 @@ dotnet ef database update --project ExpenseTracker.Data --startup-project Expens
 dotnet run --project ExpenseTracker.Web --launch-profile https   # https://localhost:7022
 ```
 
+## Запуск у Docker
+
+`compose.yaml` піднімає PostgreSQL 18 і застосунок. Міграції застосовуються під час старту.
+
+```bash
+export POSTGRES_PASSWORD='<довгий випадковий пароль>'   # або рядок POSTGRES_PASSWORD=... у файлі .env поруч
+docker compose up --build
+```
+
+Застосунок буде на <http://localhost:8080>, порт відкрито лише для цього комп'ютера. Дані бази
+зберігаються в томі `db-data`. У паролі не використовуйте `;` і лапки: він підставляється в
+рядок підключення.
+
+Нотатки:
+
+- cookie входу має прапорець `Secure`. Браузери приймають його на `http://localhost`, але для
+  будь-якої іншої адреси потрібен HTTPS (див. «Розгортання»).
+- під час першого старту на порожній базі EF Core пише в журнал `fail: ... Failed executing
+  DbCommand` для `SELECT ... FROM "__EFMigrationsHistory"`. Так і має бути: таблиці історії
+  міграцій ще немає, і її створює наступна міграція.
+- образ можна зібрати окремо: `docker build -t expense-tracker .`. Він працює від
+  непривілейованого користувача й слухає порт 8080.
+
+## Налаштування
+
+Значення читаються з `appsettings.json`, user-secrets (лише в Development) і змінних оточення.
+У змінних оточення `:` замінюють на `__`, наприклад `Database__MigrateOnStartup=true`.
+
+| Ключ | За замовчуванням | Що робить |
+| --- | --- | --- |
+| `ConnectionStrings:DefaultConnection` | — (обов'язковий) | Рядок підключення до PostgreSQL. |
+| `Database:MigrateOnStartup` | `false` | Застосувати міграції під час старту. Зручно для одного екземпляра й Docker; інакше запускайте `dotnet ef database update` свідомо. |
+| `DataProtection:CertificatePath` | — | Шлях до сертифіката `.pfx`, яким шифруються ключі Data Protection у базі. Без нього ключі зберігаються незашифрованими, про що застосунок попереджає в журналі. |
+| `DataProtection:CertificatePassword` | — | Пароль до цього сертифіката. Тримайте його в секретах, не в `appsettings.json`. |
+| `Monobank:BaseUrl` | `https://api.monobank.ua/` | Адреса API Монобанку. Має закінчуватися на `/`. |
+| `Monobank:RequestTimeout` | `00:00:30` | Тайм-аут запиту до Монобанку, від 5 секунд до 2 хвилин. |
+
+Неправильні значення `Monobank:*` і відсутній рядок підключення зупиняють старт із поясненням.
+
+Ключі Data Protection шифрують cookie входу та збережені токени Монобанку. Вони лежать у базі
+(таблиця `DataProtectionKeys`), тому переживають перезапуски й нові контейнери. Якщо задано
+сертифікат, той самий сертифікат потрібен і надалі: без нього старі ключі не прочитати, тож
+користувачам доведеться увійти знову, а збережені токени стануть недоступними.
+
+## Розгортання
+
+- Ставте застосунок за зворотний проксі з HTTPS (nginx, Caddy, Traefik тощо) і задайте
+  `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, щоб застосунок бачив початкову схему й адресу
+  клієнта. Без HTTPS вхід не працюватиме: cookie має прапорець `Secure`.
+- `GET /health` повертає `200 Healthy`, коли база доступна. Він не потребує входу й підходить
+  для перевірок оркестратора та моніторингу.
+- `ASPNETCORE_ENVIRONMENT` за замовчуванням — `Production`: детальні помилки не показуються, вмикається HSTS.
+
 ## Тести
 
 ```bash
@@ -90,5 +143,26 @@ PostgreSQL для тестів береться так:
 - інакше [Testcontainers](https://dotnet.testcontainers.org/) піднімає контейнер `postgres:18-alpine`.
   Для цього потрібен запущений Docker.
 
-`dotnet test` працює через Microsoft.Testing.Platform (увімкнено в `global.json`). Окремий набір
-можна запустити фільтром xUnit, наприклад `dotnet test -- --filter-class "*AuthTests"`.
+`dotnet test` працює через Microsoft.Testing.Platform (увімкнено в `global.json`).
+
+GitHub Actions (`.github/workflows/ci.yml`) на кожен push у `master`/`develop` і на кожен pull
+request:
+
+- збирає рішення в Release, де попередження вважаються помилками;
+- запускає тести;
+- перевіряє пакети на відомі вразливості;
+- збирає Docker-образ.
+
+## Структура
+
+| Шлях | Що там |
+| --- | --- |
+| `ExpenseTracker.Data` | Модель, `AppDbContext`, міграції, базові категорії. |
+| `ExpenseTracker.Web` | Вебзастосунок. |
+| `ExpenseTracker.Web/Pages` | Сторінки Razor: огляд і категорії (`Index`), вхід і реєстрація (`Auth`), налаштування облікового запису (`Account`). |
+| `ExpenseTracker.Web/Services` | Логіка: категорії, транзакції, клієнт Монобанку й імпорт виписки. |
+| `ExpenseTracker.Web/Identity` | Правила паролів і логінів, українські повідомлення Identity. |
+| `ExpenseTracker.Tests` | Інтеграційні тести. |
+
+Спільні налаштування збірки лежать у `Directory.Build.props`, версії пакетів — у
+`Directory.Packages.props` (Central Package Management), версія SDK — у `global.json`.
