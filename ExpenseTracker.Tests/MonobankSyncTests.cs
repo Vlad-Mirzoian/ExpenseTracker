@@ -327,6 +327,40 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
     }
 
     [Fact]
+    public async Task A_token_saved_while_a_request_with_the_old_one_is_on_its_way_stays()
+    {
+        var user = await SignUpAsync();
+        var newToken = NewToken();
+        App.Monobank.AddClient(newToken, user.Bank);
+        var replaced = false;
+        App.Monobank.Override = request =>
+        {
+            if (replaced || TokenOf(request) != user.MonobankToken)
+            {
+                return null;
+            }
+            // While the sync waits for Monobank, the user saves a new token, and the old one stops working.
+            replaced = true;
+            Assert.True(App.WithServiceAsync<MonobankConnectionService, bool>(async s => (await s.ReplaceTokenAsync(user.Id, newToken)).Succeeded)
+                .GetAwaiter().GetResult());
+            return FakeMonobank.Error(HttpStatusCode.Forbidden, "Unknown 'X-Token'");
+        };
+        try
+        {
+            await App.SyncForAsync(TimeSpan.FromSeconds(75));
+        }
+        finally
+        {
+            App.Monobank.Override = null;
+        }
+
+        Assert.True(replaced);
+        Assert.Null((await user.Client.GetAsync("/")).MonobankAlert);
+        await App.SyncForAsync(TimeSpan.FromSeconds(75));
+        Assert.Contains(App.Monobank.RequestsWithToken(newToken), r => r.IsStatement && r.Status == HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task A_network_error_shows_a_warning_next_to_the_saved_data_until_the_next_success()
     {
         var user = await SignUpAsync();

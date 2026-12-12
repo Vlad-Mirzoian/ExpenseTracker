@@ -38,6 +38,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithOne(u => u.MonobankConnection)
                 .HasForeignKey<MonobankConnection>(c => c.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+            // The background sync must not save the result of a request made with a token the
+            // user has just replaced (e.g. «token rejected» over the new one).
+            connection.Property(c => c.ProtectedToken).IsConcurrencyToken();
             connection.Property(c => c.ClientId).HasMaxLength(MonobankConnection.ClientIdMaxLength);
             connection.HasIndex(c => c.ClientId).IsUnique();
             connection.Property(c => c.ClientName).HasMaxLength(MonobankConnection.ClientNameMaxLength);

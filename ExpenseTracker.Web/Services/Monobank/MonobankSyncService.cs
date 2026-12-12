@@ -118,8 +118,9 @@ public sealed class MonobankSyncService(
             // every round. Not if the user asked for an update meanwhile: that must not wait.
             var idleUntil = NextDueAt(connection, now, oldestHolds);
             var refreshSeen = connection.RefreshRequestedAt;
+            var tokenSeen = connection.ProtectedToken;
             await db.MonobankConnections
-                .Where(c => c.UserId == userId && c.RefreshRequestedAt == refreshSeen)
+                .Where(c => c.UserId == userId && c.RefreshRequestedAt == refreshSeen && c.ProtectedToken == tokenSeen)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.IdleUntil, idleUntil), cancellationToken);
             return step;
         }
@@ -142,10 +143,17 @@ public sealed class MonobankSyncService(
         // so it holds whatever happens next.
         connection.NextRequestAt = now + MonobankSchedule.RequestInterval;
         connection.IdleUntil = null;
-        await db.SaveChangesAsync(cancellationToken);
+        var protectedToken = connection.ProtectedToken;
         try
         {
+            await db.SaveChangesAsync(cancellationToken);
             await RunStepAsync(connection, step, account, token, now, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The user saved a new token meanwhile: what this turn did with the old one is dropped.
+            logger.LogInformation("The Monobank token of user {UserId} was replaced during a sync turn", userId);
+            db.ChangeTracker.Clear();
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -157,7 +165,7 @@ public sealed class MonobankSyncService(
                 // Probably something in this account's statement: the other accounts go on.
                 var attempts = account.FailedAttempts + 1;
                 await db.BankAccounts
-                    .Where(a => a.Id == account.Id)
+                    .Where(a => a.Id == account.Id && a.Connection.ProtectedToken == protectedToken)
                     .ExecuteUpdateAsync(setters => setters
                         .SetProperty(a => a.FailedAttempts, attempts)
                         .SetProperty(a => a.RetryAt, now + MonobankSchedule.AccountRetryDelay(attempts))
@@ -166,7 +174,7 @@ public sealed class MonobankSyncService(
             else
             {
                 await db.MonobankConnections
-                    .Where(c => c.UserId == userId)
+                    .Where(c => c.UserId == userId && c.ProtectedToken == protectedToken)
                     .ExecuteUpdateAsync(setters => setters
                         .SetProperty(c => c.NextRequestAt, now + MonobankSchedule.ErrorDelay)
                         .SetProperty(c => c.LastError, MonobankMessages.SyncFailed), cancellationToken);

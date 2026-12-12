@@ -328,6 +328,7 @@ namespace ExpenseTracker.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ProtectedToken")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("text");
 
