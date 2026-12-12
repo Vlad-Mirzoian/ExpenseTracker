@@ -13,7 +13,7 @@
 
 ## Технології
 
-- **.NET 9** для серверної частини.
+- **.NET 10** для серверної частини.
 - **Razor Pages** для реалізації веб-інтерфейсу.
 - **API Монобанку** для отримання даних про витрати.
 - **JavaScript** для динамічного відображення даних і оновлення списку транзакцій.
@@ -30,4 +30,45 @@
 - Перейдіть у вкладку "Категорії" на сторінці шлюзу.
 - Додайте нову категорію, вказавши назву та MCC коди для відповідних терміналів.
 - Групуйте витрати за допомогою цих категорій.
+
+## Локальний запуск
+
+### Що потрібно
+
+- [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0)
+- PostgreSQL 16 або новіший
+- Інструмент міграцій EF Core: `dotnet tool install --global dotnet-ef --version 10.*`
+- Довірений сертифікат розробника HTTPS: `dotnet dev-certs https --trust`
+
+### Секрети
+
+Рядок підключення до БД і ключ підпису JWT не зберігаються в репозиторії. Їх задають через
+[user-secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets). У проєктів API і Web
+спільний `UserSecretsId`, тому достатньо задати секрети один раз:
+
+```bash
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=ExpenseTracker;Username=postgres;Password=<ваш пароль>" --project ExpenseTracker.API
+dotnet user-secrets set "Jwt:SecretKey" "$(openssl rand -base64 48)" --project ExpenseTracker.API
+```
+
+Ключ JWT має бути не коротшим за 32 байти. Без секретів застосунок не стартує й пише, якого значення бракує.
+Поза середовищем Development user-secrets не читаються: там ті самі значення задають змінними
+оточення `ConnectionStrings__DefaultConnection` і `Jwt__SecretKey`.
+
+### База даних
+
+```bash
+dotnet ef database update --project ExpenseTracker.Data --startup-project ExpenseTracker.API
+```
+
+### Запуск
+
+Спочатку API, потім веб-інтерфейс (кожен у своєму терміналі):
+
+```bash
+dotnet run --project ExpenseTracker.API --launch-profile https   # https://localhost:7151
+dotnet run --project ExpenseTracker.Web --launch-profile https   # https://localhost:7022
+```
+
+Веб-інтерфейс звертається до API за адресою `https://localhost:7151`, тому API має бути запущений першим.
 
