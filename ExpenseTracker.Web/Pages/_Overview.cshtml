@@ -1,0 +1,100 @@
+﻿@model IndexModel
+@{
+    var overview = Model.Overview!;
+
+    async Task Cards(IReadOnlyList<CategoryTotal> totals, string iconColor, string shareOf)
+    {
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            @foreach (var item in totals)
+            {
+                <a asp-page="/Index" asp-route-categoryId="@item.CategoryId" class="flex items-start gap-4 rounded-lg bg-white p-4 shadow-md transition hover:shadow-lg">
+                    <div class="@iconColor" aria-hidden="true">
+                        <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V5a2 2 0 012-2h2z"></path>
+                        </svg>
+                    </div>
+                    <div class="flex-1">
+                        <p class="font-medium">
+                            @item.Name
+                            @if (!item.IsBuiltIn)
+                            {
+                                <span class="ml-2 inline-block rounded-full bg-blue-100 px-2 py-1 text-xs text-blue-800">Користувацька</span>
+                            }
+                        </p>
+                        <p class="text-gray-600">@Display.Money(item.Total)</p>
+                        <p class="text-sm text-gray-500">@Display.Percent(item.Percentage) @shareOf</p>
+                    </div>
+                </a>
+            }
+        </div>
+    }
+}
+<div class="mb-6 flex flex-wrap items-baseline justify-between gap-2">
+    <h2 class="text-2xl font-bold">Огляд фінансів</h2>
+    <p class="text-sm text-gray-500">За останні @TransactionService.PeriodMonths місяців, з @Display.Date(overview.From)</p>
+</div>
+
+<div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div class="rounded-lg bg-white p-4 shadow-md">
+        <p class="text-sm text-gray-500">Витрати</p>
+        <p class="text-2xl font-semibold text-red-600">@Display.Money(overview.TotalExpenses)</p>
+    </div>
+    <div class="rounded-lg bg-white p-4 shadow-md">
+        <p class="text-sm text-gray-500">Надходження</p>
+        <p class="text-2xl font-semibold text-green-600">@Display.Money(overview.TotalIncome)</p>
+    </div>
+</div>
+
+@if (overview.Expenses.Count == 0 && overview.Income.Count == 0)
+{
+    <div class="rounded-lg bg-white p-6 text-gray-600 shadow-md">
+        Транзакцій за цей період ще немає. Вони з’являться після синхронізації з Monobank.
+    </div>
+}
+else
+{
+    <div class="mb-4 flex flex-col flex-wrap justify-center gap-6 lg:flex-row">
+        @if (overview.Expenses.Any(c => c.IsBuiltIn))
+        {
+            <section class="w-full rounded-lg bg-white p-6 shadow-md lg:w-auto">
+                <h3 class="mb-4 text-lg font-semibold">Витрати за базовими категоріями</h3>
+                <div class="chart-container"><canvas data-series="expenseByCategory" data-axis-label="Категорія"></canvas></div>
+            </section>
+        }
+        @if (overview.Income.Any(c => c.IsBuiltIn))
+        {
+            <section class="w-full rounded-lg bg-white p-6 shadow-md lg:w-auto">
+                <h3 class="mb-4 text-lg font-semibold">Надходження за базовими категоріями</h3>
+                <div class="chart-container"><canvas data-series="incomeByCategory" data-axis-label="Категорія"></canvas></div>
+            </section>
+        }
+    </div>
+    <div class="mb-8 flex justify-center">
+        <button type="button" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700" data-action="toggle-chart-type">
+            Змінити вигляд графіків
+        </button>
+    </div>
+
+    <section class="mb-8">
+        <h3 class="mb-4 text-xl font-semibold">Витрати</h3>
+        @if (overview.Expenses.Count == 0)
+        {
+            <p class="text-gray-600">Витрат за цей період немає.</p>
+        }
+        else
+        {
+            await Cards(overview.Expenses, "text-blue-600", "від усіх витрат");
+        }
+    </section>
+    <section>
+        <h3 class="mb-4 text-xl font-semibold">Надходження</h3>
+        @if (overview.Income.Count == 0)
+        {
+            <p class="text-gray-600">Надходжень за цей період немає.</p>
+        }
+        else
+        {
+            await Cards(overview.Income, "text-green-600", "від усіх надходжень");
+        }
+    </section>
+}

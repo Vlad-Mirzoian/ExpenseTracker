@@ -3,7 +3,17 @@
   <PropertyGroup>
     <UserSecretsId>dd5ea4a2-9157-4f7e-8748-6f1c9d42392d</UserSecretsId>
   </PropertyGroup>
+
   <ItemGroup>
-    <ProjectReference Include="..\ExpenseTracker.API\ExpenseTracker.API.csproj" />
+    <ProjectReference Include="..\ExpenseTracker.Data\ExpenseTracker.Data.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Lets `dotnet ef` use this app as the startup project. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
 </Project>

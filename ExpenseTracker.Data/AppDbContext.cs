@@ -1,62 +1,83 @@
-﻿using Microsoft.EntityFrameworkCore;
-using ExpenseTracker.Data.Model;
+﻿using ExpenseTracker.Data.Model;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 
-namespace ExpenseTracker
+namespace ExpenseTracker.Data;
+
+public class AppDbContext(DbContextOptions<AppDbContext> options)
+    : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>(options), IDataProtectionKeyContext
 {
-    public class AppDbContext : DbContext
+    public DbSet<MonobankConnection> MonobankConnections => Set<MonobankConnection>();
+
+    public DbSet<Category> Categories => Set<Category>();
+
+    public DbSet<CategoryRelationship> CategoryRelationships => Set<CategoryRelationship>();
+
+    public DbSet<Transaction> Transactions => Set<Transaction>();
+
+    /// <summary>
+    /// ASP.NET Core Data Protection keys. They are kept in the database so that cookies and the
+    /// encrypted Monobank tokens survive restarts and work on every app instance.
+    /// </summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
     {
-        public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+        base.OnModelCreating(builder);
+
+        builder.Entity<MonobankConnection>(connection =>
         {
-        }
-
-        public DbSet<User> Users { get; set; }
-        public DbSet<Transaction> Transactions { get; set; }
-        public DbSet<Category> Categories { get; set; }
-        public DbSet<CategoryRelationship> CategoryRelationships { get; set; }
-        public DbSet<TransactionCategory> TransactionCategories { get; set; }
-
-        protected override void OnModelCreating(ModelBuilder modelBuilder)
-        {
-            base.OnModelCreating(modelBuilder);
-
-            modelBuilder.Entity<Category>()
-                .Property(c => c.MccCodes)
-                .HasDefaultValue("[]");
-
-            modelBuilder.Entity<CategoryRelationship>()
-                .HasKey(cr => new { cr.CustomCategoryId, cr.BaseCategoryId });
-
-            modelBuilder.Entity<CategoryRelationship>()
-                .HasOne(cr => cr.CustomCategory)
-                .WithMany()
-                .HasForeignKey(cr => cr.CustomCategoryId)
+            connection.HasKey(c => c.UserId);
+            connection.HasOne(c => c.User)
+                .WithOne(u => u.MonobankConnection)
+                .HasForeignKey<MonobankConnection>(c => c.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
 
-            modelBuilder.Entity<CategoryRelationship>()
-                .HasOne(cr => cr.BaseCategory)
+        builder.Entity<Category>(category =>
+        {
+            category.Property(c => c.Name).HasMaxLength(Category.NameMaxLength);
+            category.HasOne(c => c.User)
                 .WithMany()
-                .HasForeignKey(cr => cr.BaseCategoryId)
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            category.HasIndex(c => new { c.UserId, c.Name }).IsUnique();
+            category.ToTable(t => t.HasCheckConstraint(
+                "CK_Categories_BuiltInHasNoOwner", "\"IsBuiltIn\" = (\"UserId\" IS NULL)"));
+            category.HasData(BuiltInCategories.Seed);
+        });
+
+        builder.Entity<CategoryRelationship>(link =>
+        {
+            link.HasKey(l => new { l.CustomCategoryId, l.BaseCategoryId });
+            link.HasOne(l => l.CustomCategory)
+                .WithMany(c => c.BaseCategories)
+                .HasForeignKey(l => l.CustomCategoryId)
+                .OnDelete(DeleteBehavior.Cascade);
+            link.HasOne(l => l.BaseCategory)
+                .WithMany()
+                .HasForeignKey(l => l.BaseCategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
 
-            modelBuilder.Entity<TransactionCategory>()
-                .HasKey(tc => new { tc.TransactionId, tc.CategoryId });
-
-            modelBuilder.Entity<TransactionCategory>()
-                .HasOne(tc => tc.Transaction)
-                .WithMany(t => t.TransactionCategories)
-                .HasForeignKey(tc => tc.TransactionId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            modelBuilder.Entity<TransactionCategory>()
-                .HasOne(tc => tc.Category)
+        builder.Entity<Transaction>(transaction =>
+        {
+            transaction.Ignore(t => t.IsExpense);
+            transaction.Property(t => t.ExternalId).HasMaxLength(64);
+            transaction.Property(t => t.Amount).HasPrecision(18, 2);
+            transaction.HasOne(t => t.User)
                 .WithMany()
-                .HasForeignKey(tc => tc.CategoryId)
+                .HasForeignKey(t => t.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
-
-            modelBuilder.Entity<Transaction>()
-                .HasOne(t => t.Category)
+            // Deleting a category must never delete transactions.
+            transaction.HasOne(t => t.Category)
                 .WithMany()
-                .HasForeignKey(t => t.CategoryId);
-        }
+                .HasForeignKey(t => t.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            transaction.HasIndex(t => new { t.UserId, t.Date });
+            transaction.HasIndex(t => new { t.UserId, t.ExternalId }).IsUnique();
+        });
     }
 }

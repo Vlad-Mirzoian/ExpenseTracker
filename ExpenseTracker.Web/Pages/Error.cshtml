@@ -1,0 +1,16 @@
+﻿@page
+@model ErrorModel
+@{
+    ViewData["Title"] = Model.Title;
+}
+<div class="flex min-h-[60vh] items-center justify-center px-4">
+    <div class="w-full max-w-md rounded-lg bg-white p-6 text-center shadow-xl">
+        <h1 class="mb-4 text-2xl font-semibold">@Model.Title</h1>
+        <p class="mb-6 text-gray-600">@Model.Message</p>
+        @if (Model.RequestId is not null)
+        {
+            <p class="mb-6 text-xs text-gray-400">Код запиту: <code>@Model.RequestId</code></p>
+        }
+        <a asp-page="/Index" class="text-blue-600 hover:underline">На головну</a>
+    </div>
+</div>

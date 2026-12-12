@@ -1,75 +1,85 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.ComponentModel.DataAnnotations;
+using ExpenseTracker.Data.Model;
+using ExpenseTracker.Web.Identity;
+using ExpenseTracker.Web.Services.Monobank;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using System.ComponentModel.DataAnnotations;
-using System.Net.Http.Json;
-using System.Text.Json;
 
-namespace ExpenseTracker.Web.Pages.Auth
+namespace ExpenseTracker.Web.Pages.Auth;
+
+public sealed class RegisterModel(
+    UserManager<AppUser> userManager,
+    SignInManager<AppUser> signInManager,
+    MonobankTokenProtector tokenProtector,
+    TimeProvider time) : PageModel
 {
-    public class RegisterModel : PageModel
+    [BindProperty]
+    public RegisterInput Input { get; set; } = new();
+
+    public IActionResult OnGet() =>
+        User.Identity?.IsAuthenticated == true ? RedirectToPage("/Index") : Page();
+
+    public async Task<IActionResult> OnPostAsync()
     {
-        private readonly IHttpClientFactory _httpClientFactory;
-
-        public RegisterModel(IHttpClientFactory httpClientFactory)
+        if (!ModelState.IsValid)
         {
-            _httpClientFactory = httpClientFactory;
+            return Page();
         }
 
-        [BindProperty]
-        [Required(ErrorMessage = "Логін обов'язковий")]
-        [StringLength(25, MinimumLength = 4, ErrorMessage = "Логін має бути від 4 до 25 символів")]
-        [RegularExpression(@"^[a-zA-Z0-9_-]+$", ErrorMessage = "Логін може містити лише літери, цифри, підкреслення або дефіси")]
-        public string Login { get; set; }
+        // The user and the Monobank connection are inserted by one SaveChanges call.
+        var user = new AppUser
+        {
+            UserName = Input.UserName.Trim(),
+            MonobankConnection = new MonobankConnection
+            {
+                ProtectedToken = tokenProtector.Protect(Input.MonobankToken.Trim()),
+                CreatedAt = time.GetUtcNow(),
+            },
+        };
+        var result = await userManager.CreateAsync(user, Input.Password);
+        if (!result.Succeeded)
+        {
+            foreach (var error in result.Errors)
+            {
+                var field = error.Code.Contains("UserName", StringComparison.Ordinal) ? "Input.UserName"
+                    : error.Code.StartsWith("Password", StringComparison.Ordinal) ? "Input.Password"
+                    : string.Empty;
+                ModelState.AddModelError(field, error.Description);
+            }
+            return Page();
+        }
 
-        [BindProperty]
-        [Required(ErrorMessage = "Пароль обов'язковий")]
-        [StringLength(25, MinimumLength = 8, ErrorMessage = "Пароль має бути від 8 до 25 символів")]
-        [RegularExpression(@"^(?=.*[A-Za-z])(?=.*\d).+$", ErrorMessage = "Пароль має містити принаймні одну літеру та одну цифру")]
+        await signInManager.SignInAsync(user, isPersistent: false);
+        return RedirectToPage("/Index");
+    }
+
+    public sealed class RegisterInput
+    {
+        [Display(Name = "Логін")]
+        [Required(ErrorMessage = "Вкажіть логін.")]
+        [StringLength(IdentitySetup.UserNameMaxLength, MinimumLength = IdentitySetup.UserNameMinLength,
+            ErrorMessage = "Логін має бути від {2} до {1} символів.")]
+        [RegularExpression(IdentitySetup.UserNamePattern,
+            ErrorMessage = "Логін може містити лише латинські літери, цифри, підкреслення або дефіси.")]
+        public string UserName { get; set; } = string.Empty;
+
+        [Display(Name = "Пароль")]
+        [Required(ErrorMessage = "Вкажіть пароль.")]
+        [StringLength(IdentitySetup.PasswordMaxLength, MinimumLength = IdentitySetup.PasswordMinLength,
+            ErrorMessage = "Пароль має бути від {2} до {1} символів.")]
         [DataType(DataType.Password)]
-        public string Password { get; set; }
+        public string Password { get; set; } = string.Empty;
 
-        [BindProperty]
-        [Required(ErrorMessage = "Токен обов'язковий")]
-        public string Token { get; set; }
+        [Display(Name = "Повторіть пароль")]
+        [Required(ErrorMessage = "Повторіть пароль.")]
+        [Compare(nameof(Password), ErrorMessage = "Паролі не збігаються.")]
+        [DataType(DataType.Password)]
+        public string ConfirmPassword { get; set; } = string.Empty;
 
-        public string ErrorMessage { get; set; }
-
-        public async Task<IActionResult> OnPostAsync()
-        {
-            if (!ModelState.IsValid)
-            {
-                return Page();
-            }
-
-            try
-            {
-                var registerRequest = new { Login, Password, Token };
-                var client = _httpClientFactory.CreateClient("ExpenseTrackerApi");
-                var response = await client.PostAsJsonAsync("api/auth/register", registerRequest);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    return RedirectToPage("/Auth/Login");
-                }
-                else
-                {
-                    var errorResponse = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                    ErrorMessage = errorResponse?.Message ?? "Помилка реєстрації. Перевірте введені дані.";
-                    ModelState.AddModelError(string.Empty, ErrorMessage);
-                    return Page();
-                }
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Помилка: {ex.Message}";
-                ModelState.AddModelError(string.Empty, ErrorMessage);
-                return Page();
-            }
-        }
-
-        public class ErrorResponse
-        {
-            public string Message { get; set; }
-        }
+        [Display(Name = "Токен Monobank")]
+        [Required(ErrorMessage = "Вкажіть токен Monobank.")]
+        [StringLength(100, MinimumLength = 10, ErrorMessage = "Токен має бути від {2} до {1} символів.")]
+        public string MonobankToken { get; set; } = string.Empty;
     }
 }

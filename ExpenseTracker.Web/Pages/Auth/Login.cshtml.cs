@@ -1,90 +1,65 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.ComponentModel.DataAnnotations;
+using ExpenseTracker.Data.Model;
+using ExpenseTracker.Web.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using System.ComponentModel.DataAnnotations;
-using System.Net.Http.Json;
-using System.Text.Json;
 
-namespace ExpenseTracker.Web.Pages.Auth
+namespace ExpenseTracker.Web.Pages.Auth;
+
+public sealed class LoginModel(SignInManager<AppUser> signInManager) : PageModel
 {
-    public class LoginModel : PageModel
+    [BindProperty]
+    public LoginInput Input { get; set; } = new();
+
+    public string? ReturnUrl { get; private set; }
+
+    public IActionResult OnGet(string? returnUrl)
     {
-        private readonly IHttpClientFactory _httpClientFactory;
-
-        public LoginModel(IHttpClientFactory httpClientFactory)
+        if (User.Identity?.IsAuthenticated == true)
         {
-            _httpClientFactory = httpClientFactory;
+            return LocalRedirect(SafeReturnUrl(returnUrl));
+        }
+        ReturnUrl = returnUrl;
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostAsync(string? returnUrl)
+    {
+        ReturnUrl = returnUrl;
+        if (!ModelState.IsValid)
+        {
+            return Page();
         }
 
-        [BindProperty]
-        [Required(ErrorMessage = "Логін обов'язковий")]
-        [StringLength(25, MinimumLength = 4, ErrorMessage = "Логін має бути від 4 до 25 символів")]
-        [RegularExpression(@"^[a-zA-Z0-9_-]+$", ErrorMessage = "Логін може містити лише літери, цифри, підкреслення або дефіси")]
-        public string Login { get; set; }
+        var result = await signInManager.PasswordSignInAsync(
+            Input.UserName.Trim(), Input.Password, Input.RememberMe, lockoutOnFailure: true);
+        if (result.Succeeded)
+        {
+            return LocalRedirect(SafeReturnUrl(returnUrl));
+        }
 
-        [BindProperty]
-        [Required(ErrorMessage = "Пароль обов'язковий")]
-        [StringLength(25, MinimumLength = 8, ErrorMessage = "Пароль має бути від 8 до 25 символів")]
-        [RegularExpression(@"^(?=.*[A-Za-z])(?=.*\d).+$", ErrorMessage = "Пароль має містити принаймні одну літеру та одну цифру")]
+        ModelState.AddModelError(string.Empty, result.IsLockedOut
+            ? $"Забагато невдалих спроб входу. Спробуйте через {IdentitySetup.LockoutDuration.TotalMinutes:0} хвилин."
+            : "Невірний логін або пароль.");
+        return Page();
+    }
+
+    private string SafeReturnUrl(string? returnUrl) =>
+        !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : Url.Content("~/");
+
+    public sealed class LoginInput
+    {
+        [Display(Name = "Логін")]
+        [Required(ErrorMessage = "Вкажіть логін.")]
+        public string UserName { get; set; } = string.Empty;
+
+        [Display(Name = "Пароль")]
+        [Required(ErrorMessage = "Вкажіть пароль.")]
         [DataType(DataType.Password)]
-        public string Password { get; set; }
+        public string Password { get; set; } = string.Empty;
 
-        public string ErrorMessage { get; set; }
-
-        public async Task<IActionResult> OnPostAsync()
-        {
-            if (!ModelState.IsValid)
-            {
-                return Page();
-            }
-
-            try
-            {
-                var loginData = new { Login, Password };
-                var client = _httpClientFactory.CreateClient("ExpenseTrackerApi");
-                var response = await client.PostAsJsonAsync("api/auth/login", loginData);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    var authResponse = await response.Content.ReadFromJsonAsync<AuthResponse>();
-                    if (authResponse?.Token != null)
-                    {
-                        Response.Cookies.Append("jwt", authResponse.Token, new CookieOptions
-                        {
-                            HttpOnly = true,
-                            Secure = true,
-                            SameSite = SameSiteMode.Strict,
-                            Path = "/",
-                            Expires = DateTimeOffset.UtcNow.AddDays(1)
-                        });
-                        return RedirectToPage("/MainPage");
-                    }
-                    ErrorMessage = "Отримано некоректну відповідь від сервера.";
-                    return Page();
-                }
-                else
-                {
-                    var errorResponse = await response.Content.ReadFromJsonAsync<ErrorResponse>();
-                    ErrorMessage = errorResponse?.Message ?? "Невірний логін або пароль.";
-                    ModelState.AddModelError(string.Empty, ErrorMessage);
-                    return Page();
-                }
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Помилка: {ex.Message}";
-                ModelState.AddModelError(string.Empty, ErrorMessage);
-                return Page();
-            }
-        }
-
-        public class AuthResponse
-        {
-            public string Token { get; set; }
-        }
-
-        public class ErrorResponse
-        {
-            public string Message { get; set; }
-        }
+        [Display(Name = "Запам’ятати мене")]
+        public bool RememberMe { get; set; }
     }
 }

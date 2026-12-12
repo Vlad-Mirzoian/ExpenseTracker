@@ -1,0 +1,33 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = Model.CategoryView?.Category.Name ?? "Огляд";
+    ViewData["HasSidebar"] = true;
+}
+<div class="flex min-h-[calc(100vh-4rem)]">
+    <partial name="_Sidebar" />
+    <main class="min-w-0 flex-1 p-6">
+        <partial name="_Flash" />
+        @if (Model.SyncFailed)
+        {
+            <div role="alert" class="mb-4 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-yellow-800">
+                Не вдалося отримати нові транзакції з Monobank. Показано збережені дані.
+            </div>
+        }
+        @if (Model.CategoryView is not null)
+        {
+            <partial name="_CategoryTransactions" />
+        }
+        else if (Model.Overview is not null)
+        {
+            <partial name="_Overview" />
+        }
+    </main>
+</div>
+<partial name="_CategoryDialogs" />
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.js"></script>
+    <script type="application/json" id="chart-data">@Json.Serialize(Model.ChartData)</script>
+    <script src="~/js/charts.js" asp-append-version="true"></script>
+}
