@@ -1,10 +1,21 @@
 ﻿namespace ExpenseTracker.Data.Model;
 
+public enum MonobankConnectionStatus
+{
+    Active = 0,
+
+    /// <summary>Monobank rejected the token (or it can no longer be decrypted); nothing is requested until it is replaced.</summary>
+    InvalidToken = 1,
+}
+
 /// <summary>
-/// The user's link to the Monobank personal API.
+/// The user's link to the Monobank personal API and the state of the background sync.
 /// </summary>
 public class MonobankConnection
 {
+    public const int ClientNameMaxLength = 200;
+    public const int LastErrorMaxLength = 500;
+
     public Guid UserId { get; set; }
 
     public AppUser User { get; set; } = null!;
@@ -16,9 +27,34 @@ public class MonobankConnection
 
     public DateTimeOffset CreatedAt { get; set; }
 
+    public MonobankConnectionStatus Status { get; set; }
+
+    /// <summary>The account holder's name from client-info.</summary>
+    public string? ClientName { get; set; }
+
     /// <summary>
-    /// When the statement was last requested, successfully or not. Monobank allows one request
-    /// per 60 seconds per token and counts failed requests too.
+    /// The earliest time of the next request with this token. Monobank allows one request per
+    /// 60 seconds per token and counts failed requests too.
     /// </summary>
-    public DateTimeOffset? LastSyncAttemptAt { get; set; }
+    public DateTimeOffset NextRequestAt { get; set; }
+
+    /// <summary>When the list of accounts was last read (client-info).</summary>
+    public DateTimeOffset? LastClientInfoAt { get; set; }
+
+    /// <summary>The user asked to fetch new operations now («Оновити зараз»).</summary>
+    public DateTimeOffset? RefreshRequestedAt { get; set; }
+
+    /// <summary>What went wrong with the last request, for the user; cleared by a successful one.</summary>
+    public string? LastError { get; set; }
+
+    /// <summary>SHA-256 (hex) of the secret in this user's webhook URL.</summary>
+    public string? WebhookSecretHash { get; set; }
+
+    /// <summary>The public base URL the webhook was registered for; <c>null</c> while it is not registered.</summary>
+    public string? WebhookBaseUrl { get; set; }
+
+    /// <summary>The last attempt to register the webhook; a failed one is retried an hour later.</summary>
+    public DateTimeOffset? WebhookAttemptAt { get; set; }
+
+    public List<BankAccount> Accounts { get; set; } = [];
 }

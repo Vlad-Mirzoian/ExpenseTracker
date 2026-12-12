@@ -11,6 +11,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 {
     public DbSet<MonobankConnection> MonobankConnections => Set<MonobankConnection>();
 
+    public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
+
+    public DbSet<MonobankWebhookEvent> MonobankWebhookEvents => Set<MonobankWebhookEvent>();
+
     public DbSet<Category> Categories => Set<Category>();
 
     public DbSet<CategoryRelationship> CategoryRelationships => Set<CategoryRelationship>();
@@ -34,6 +38,35 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithOne(u => u.MonobankConnection)
                 .HasForeignKey<MonobankConnection>(c => c.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+            connection.Property(c => c.ClientName).HasMaxLength(MonobankConnection.ClientNameMaxLength);
+            connection.Property(c => c.LastError).HasMaxLength(MonobankConnection.LastErrorMaxLength);
+            connection.Property(c => c.WebhookSecretHash).HasMaxLength(64);
+            connection.Property(c => c.WebhookBaseUrl).HasMaxLength(500);
+            connection.HasIndex(c => c.WebhookSecretHash).IsUnique();
+            // The background sync looks for connections whose next request is due.
+            connection.HasIndex(c => new { c.Status, c.NextRequestAt });
+        });
+
+        builder.Entity<BankAccount>(account =>
+        {
+            account.Property(a => a.ExternalId).HasMaxLength(BankAccount.ExternalIdMaxLength);
+            account.Property(a => a.Title).HasMaxLength(BankAccount.TitleMaxLength);
+            account.HasOne(a => a.Connection)
+                .WithMany(c => c.Accounts)
+                .HasForeignKey(a => a.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            account.HasIndex(a => new { a.UserId, a.ExternalId }).IsUnique();
+        });
+
+        builder.Entity<MonobankWebhookEvent>(webhookEvent =>
+        {
+            webhookEvent.Property(e => e.Payload).HasColumnType("jsonb");
+            webhookEvent.Property(e => e.Error).HasMaxLength(MonobankWebhookEvent.ErrorMaxLength);
+            webhookEvent.HasOne(e => e.Connection)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            webhookEvent.HasIndex(e => e.ReceivedAt).HasFilter("\"ProcessedAt\" IS NULL");
         });
 
         builder.Entity<Category>(category =>
@@ -65,11 +98,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.Entity<Transaction>(transaction =>
         {
             transaction.Ignore(t => t.IsExpense);
-            transaction.Property(t => t.ExternalId).HasMaxLength(64);
+            transaction.Property(t => t.ExternalId).HasMaxLength(Transaction.ExternalIdMaxLength);
+            transaction.Property(t => t.Comment).HasMaxLength(Transaction.CommentMaxLength);
+            transaction.Property(t => t.CounterName).HasMaxLength(Transaction.CounterNameMaxLength);
             transaction.Property(t => t.Amount).HasPrecision(18, 2);
+            transaction.Property(t => t.OperationAmount).HasPrecision(18, 2);
+            transaction.Property(t => t.CashbackAmount).HasPrecision(18, 2);
+            transaction.Property(t => t.Balance).HasPrecision(18, 2);
             transaction.HasOne(t => t.User)
                 .WithMany()
                 .HasForeignKey(t => t.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            transaction.HasOne(t => t.Account)
+                .WithMany()
+                .HasForeignKey(t => t.AccountId)
                 .OnDelete(DeleteBehavior.Cascade);
             // Deleting a category must never delete transactions.
             transaction.HasOne(t => t.Category)
@@ -77,7 +119,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasForeignKey(t => t.CategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
             transaction.HasIndex(t => new { t.UserId, t.Date });
-            transaction.HasIndex(t => new { t.UserId, t.ExternalId }).IsUnique();
+            transaction.HasIndex(t => new { t.AccountId, t.ExternalId }).IsUnique();
         });
     }
 }

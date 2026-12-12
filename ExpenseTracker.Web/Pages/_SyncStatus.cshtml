@@ -1,0 +1,45 @@
+﻿@model IndexModel
+@{
+    var status = Model.Monobank;
+}
+@if (status is not null)
+{
+    @if (status.TokenInvalid)
+    {
+        <div role="alert" data-monobank="token-invalid" class="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-red-800">
+            @(status.LastError ?? "Monobank не приймає токен.")
+            <a asp-page="/Account/Settings" asp-fragment="monobank" class="font-medium underline">Вказати новий токен</a>
+        </div>
+    }
+    else if (status.LastError is not null)
+    {
+        <div role="status" data-monobank="error" class="mb-4 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-yellow-800">
+            @status.LastError Показано збережені дані.
+        </div>
+    }
+
+    <div data-monobank="status" class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">
+        @if (!status.HasAccountsInStats)
+        {
+            <span>Жоден рахунок не враховується в статистиці. <a asp-page="/Account/Settings" asp-fragment="monobank" class="text-blue-600 hover:underline">Вибрати рахунки</a></span>
+        }
+        else
+        {
+            <span>@(status.UpdatedAt is { } updatedAt ? $"Оновлено {Display.DateTime(updatedAt)}" : "Перше завантаження з Monobank триває")</span>
+            @if (status.LoadingHistory)
+            {
+                <span data-monobank="history">Завантажуємо історію: @status.HistoryMonthsLoaded з @status.HistoryMonths міс.</span>
+            }
+            @if (status.RefreshExpectedAt is { } expectedAt)
+            {
+                <span data-monobank="refresh-pending">Оновлення заплановано, близько @Display.Time(expectedAt)</span>
+            }
+            else if (!status.TokenInvalid)
+            {
+                <form method="post" asp-page-handler="Refresh" asp-route-categoryId="@Model.CategoryId" asp-route-pageNumber="@Model.PageNumberRoute">
+                    <button type="submit" class="rounded-md border border-gray-300 bg-white px-3 py-1 text-gray-700 transition hover:bg-gray-50">Оновити зараз</button>
+                </form>
+            }
+        }
+    </div>
+}

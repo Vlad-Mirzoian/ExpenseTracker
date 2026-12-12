@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Tests;
 
-public sealed class CategoryTests(AppFixture fixture) : AppTestBase(fixture)
+public sealed class CategoryTests(AppFixture fixture) : AppTestBase(fixture), IClassFixture<AppFixture>
 {
     [Fact]
     public async Task A_custom_category_groups_built_in_ones()

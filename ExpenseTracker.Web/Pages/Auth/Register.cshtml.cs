@@ -11,8 +11,7 @@ namespace ExpenseTracker.Web.Pages.Auth;
 public sealed class RegisterModel(
     UserManager<AppUser> userManager,
     SignInManager<AppUser> signInManager,
-    MonobankTokenProtector tokenProtector,
-    TimeProvider time) : PageModel
+    MonobankConnectionService monobank) : PageModel
 {
     [BindProperty]
     public RegisterInput Input { get; set; } = new();
@@ -20,23 +19,43 @@ public sealed class RegisterModel(
     public IActionResult OnGet() =>
         User.Identity?.IsAuthenticated == true ? RedirectToPage("/Index") : Page();
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid)
         {
             return Page();
         }
 
-        // The user and the Monobank connection are inserted by one SaveChanges call.
-        var user = new AppUser
+        // Monobank allows one request per minute per token, so everything that can be checked
+        // here is checked before the token is.
+        var user = new AppUser { UserName = Input.UserName.Trim() };
+        if (await userManager.FindByNameAsync(user.UserName) is not null)
         {
-            UserName = Input.UserName.Trim(),
-            MonobankConnection = new MonobankConnection
+            ModelState.AddModelError("Input.UserName", userManager.ErrorDescriber.DuplicateUserName(user.UserName).Description);
+        }
+        foreach (var validator in userManager.PasswordValidators)
+        {
+            var passwordCheck = await validator.ValidateAsync(userManager, user, Input.Password);
+            foreach (var error in passwordCheck.Errors)
             {
-                ProtectedToken = tokenProtector.Protect(Input.MonobankToken.Trim()),
-                CreatedAt = time.GetUtcNow(),
-            },
-        };
+                ModelState.AddModelError("Input.Password", error.Description);
+            }
+        }
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
+        var token = Input.MonobankToken.Trim();
+        var tokenCheck = await monobank.CheckTokenAsync(token, cancellationToken);
+        if (tokenCheck.ClientInfo is not { } clientInfo)
+        {
+            ModelState.AddModelError("Input.MonobankToken", tokenCheck.Error!);
+            return Page();
+        }
+
+        // The user, the connection and its accounts are inserted by one SaveChanges call.
+        user.MonobankConnection = monobank.CreateConnection(token, clientInfo);
         var result = await userManager.CreateAsync(user, Input.Password);
         if (!result.Succeeded)
         {

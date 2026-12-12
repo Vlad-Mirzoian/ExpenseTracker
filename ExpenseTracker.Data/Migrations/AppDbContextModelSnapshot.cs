@@ -87,6 +87,60 @@ namespace ExpenseTracker.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("ExpenseTracker.Data.Model.BankAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("BackfillDone")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("BackfilledFrom")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CurrencyCode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("GapFrom")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("GapTo")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IncludeInStats")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("SyncedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "ExternalId")
+                        .IsUnique();
+
+                    b.ToTable("BankAccounts");
+                });
+
             modelBuilder.Entity("ExpenseTracker.Data.Model.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -232,19 +286,85 @@ namespace ExpenseTracker.Data.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ClientName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTimeOffset?>("LastSyncAttemptAt")
+                    b.Property<DateTimeOffset?>("LastClientInfoAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("NextRequestAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ProtectedToken")
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("RefreshRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("WebhookAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("WebhookBaseUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("WebhookSecretHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.HasKey("UserId");
 
+                    b.HasIndex("WebhookSecretHash")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "NextRequestAt");
+
                     b.ToTable("MonobankConnections");
+                });
+
+            modelBuilder.Entity("ExpenseTracker.Data.Model.MonobankWebhookEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReceivedAt")
+                        .HasFilter("\"ProcessedAt\" IS NULL");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("MonobankWebhookEvents");
                 });
 
             modelBuilder.Entity("ExpenseTracker.Data.Model.Transaction", b =>
@@ -253,12 +373,31 @@ namespace ExpenseTracker.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("Balance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("CashbackAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("CounterName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<DateTimeOffset>("Date")
                         .HasColumnType("timestamp with time zone");
@@ -272,10 +411,20 @@ namespace ExpenseTracker.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<bool>("Hold")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsManuallyCategorized")
                         .HasColumnType("boolean");
 
                     b.Property<int?>("MccCode")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("OperationAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("OperationCurrencyCode")
                         .HasColumnType("integer");
 
                     b.Property<Guid>("UserId")
@@ -285,10 +434,10 @@ namespace ExpenseTracker.Data.Migrations
 
                     b.HasIndex("CategoryId");
 
-                    b.HasIndex("UserId", "Date");
-
-                    b.HasIndex("UserId", "ExternalId")
+                    b.HasIndex("AccountId", "ExternalId")
                         .IsUnique();
+
+                    b.HasIndex("UserId", "Date");
 
                     b.ToTable("Transactions");
                 });
@@ -442,6 +591,17 @@ namespace ExpenseTracker.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("ExpenseTracker.Data.Model.BankAccount", b =>
+                {
+                    b.HasOne("ExpenseTracker.Data.Model.MonobankConnection", "Connection")
+                        .WithMany("Accounts")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Connection");
+                });
+
             modelBuilder.Entity("ExpenseTracker.Data.Model.Category", b =>
                 {
                     b.HasOne("ExpenseTracker.Data.Model.AppUser", "User")
@@ -482,8 +642,25 @@ namespace ExpenseTracker.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("ExpenseTracker.Data.Model.MonobankWebhookEvent", b =>
+                {
+                    b.HasOne("ExpenseTracker.Data.Model.MonobankConnection", "Connection")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Connection");
+                });
+
             modelBuilder.Entity("ExpenseTracker.Data.Model.Transaction", b =>
                 {
+                    b.HasOne("ExpenseTracker.Data.Model.BankAccount", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("ExpenseTracker.Data.Model.Category", "Category")
                         .WithMany()
                         .HasForeignKey("CategoryId")
@@ -495,6 +672,8 @@ namespace ExpenseTracker.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Account");
 
                     b.Navigation("Category");
 
@@ -560,6 +739,11 @@ namespace ExpenseTracker.Data.Migrations
             modelBuilder.Entity("ExpenseTracker.Data.Model.Category", b =>
                 {
                     b.Navigation("BaseCategories");
+                });
+
+            modelBuilder.Entity("ExpenseTracker.Data.Model.MonobankConnection", b =>
+                {
+                    b.Navigation("Accounts");
                 });
 #pragma warning restore 612, 618
         }

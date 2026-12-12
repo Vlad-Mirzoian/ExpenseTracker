@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Tests;
 
-public sealed class TransactionTests(AppFixture fixture) : AppTestBase(fixture)
+public sealed class TransactionTests(AppFixture fixture) : AppTestBase(fixture), IClassFixture<AppFixture>
 {
     [Fact]
     public async Task The_overview_sums_the_last_12_months_by_category()

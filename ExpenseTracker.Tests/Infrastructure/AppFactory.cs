@@ -5,18 +5,46 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 
 namespace ExpenseTracker.Tests.Infrastructure;
 
 /// <summary>
-/// The app on its own database, with a fake clock and a fake Monobank.
+/// The app on its own database, with a fake clock and a fake Monobank. The background sync
+/// worker is off unless asked for: tests run sync rounds themselves, see <see cref="SyncAsync"/>.
 /// </summary>
-public sealed class AppFactory(string connectionString) : WebApplicationFactory<Program>
+public sealed class AppFactory : WebApplicationFactory<Program>
 {
-    public FakeTimeProvider Time { get; } = new(DateTimeOffset.UtcNow);
+    private readonly string connectionString;
+    private readonly IReadOnlyDictionary<string, string?> settings;
+    private readonly bool runWorker;
 
-    public FakeMonobank Monobank { get; } = new();
+    public AppFactory(string connectionString, IReadOnlyDictionary<string, string?>? settings = null, bool runWorker = false)
+    {
+        this.connectionString = connectionString;
+        this.settings = settings ?? new Dictionary<string, string?>();
+        this.runWorker = runWorker;
+        Monobank = new FakeMonobank(Time)
+        {
+            // Monobank checks a webhook address with a GET request: here it reaches the test server.
+            CheckWebhookUrl = async url =>
+            {
+                using var client = CreateClient(new WebApplicationFactoryClientOptions
+                {
+                    AllowAutoRedirect = false,
+                    BaseAddress = new Uri("https://localhost"),
+                });
+                using var response = await client.GetAsync(url.PathAndQuery);
+                return response.StatusCode;
+            },
+        };
+    }
+
+    /// <summary>Starts at the current time in whole seconds, as PostgreSQL and Unix time keep it.</summary>
+    public FakeTimeProvider Time { get; } = new(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+
+    public FakeMonobank Monobank { get; }
 
     public PageClient CreatePageClient() => new(CreateClient(new WebApplicationFactoryClientOptions
     {
@@ -24,6 +52,23 @@ public sealed class AppFactory(string connectionString) : WebApplicationFactory<
         BaseAddress = new Uri("https://localhost"),
         HandleCookies = true,
     }));
+
+    /// <summary>One round of the background sync, as the worker runs it.</summary>
+    public Task SyncAsync() => WithServiceAsync<MonobankSyncService, int>(async sync =>
+    {
+        await sync.RunDueAsync();
+        return 0;
+    });
+
+    /// <summary>Lets <paramref name="duration"/> pass on the fake clock, with a sync round every 15 seconds.</summary>
+    public async Task SyncForAsync(TimeSpan duration)
+    {
+        for (var elapsed = TimeSpan.Zero; elapsed < duration; elapsed += MonobankSchedule.TickInterval)
+        {
+            Time.Advance(MonobankSchedule.TickInterval);
+            await SyncAsync();
+        }
+    }
 
     public async Task<T> WithDbAsync<T>(Func<AppDbContext, Task<T>> action)
     {
@@ -51,12 +96,21 @@ public sealed class AppFactory(string connectionString) : WebApplicationFactory<
         builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
         // appsettings.json logs at Information; keep the test output to warnings and errors.
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
+        foreach (var (key, value) in settings)
+        {
+            builder.UseSetting(key, value);
+        }
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Time);
             services.AddHttpClient<MonobankClient>().ConfigurePrimaryHttpMessageHandler(() => Monobank);
             // Check the security stamp on every request, so a test sees other sessions end at once.
             services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
+            if (!runWorker)
+            {
+                services.Remove(services.Single(d =>
+                    d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(MonobankSyncWorker)));
+            }
         });
     }
 }

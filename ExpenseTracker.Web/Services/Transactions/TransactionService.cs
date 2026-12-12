@@ -37,7 +37,8 @@ public sealed record CategoryTransactions(
 }
 
 /// <summary>
-/// Reads and recategorizes the user's transactions. Totals are computed by the database.
+/// Reads and recategorizes the user's transactions. Only accounts counted in the statistics are
+/// read (see BankAccount.IncludeInStats). Totals are computed by the database.
 /// </summary>
 public sealed class TransactionService(AppDbContext db, TimeProvider time)
 {
@@ -53,7 +54,7 @@ public sealed class TransactionService(AppDbContext db, TimeProvider time)
     {
         var from = PeriodStart();
         var totals = await db.Transactions
-            .Where(t => t.UserId == userId && t.Date >= from)
+            .Where(t => t.UserId == userId && t.Account.IncludeInStats && t.Date >= from)
             .GroupBy(t => new { t.CategoryId, IsExpense = t.Amount < 0 })
             .Select(g => new { g.Key.CategoryId, g.Key.IsExpense, Total = g.Sum(t => t.Amount) })
             .ToListAsync(cancellationToken);
@@ -92,7 +93,7 @@ public sealed class TransactionService(AppDbContext db, TimeProvider time)
         var from = PeriodStart();
         List<Guid> baseIds = category.IsBuiltIn ? [category.Id] : [.. category.BaseCategoryIds];
         var query = db.Transactions
-            .Where(t => t.UserId == userId && t.Date >= from && baseIds.Contains(t.CategoryId));
+            .Where(t => t.UserId == userId && t.Account.IncludeInStats && t.Date >= from && baseIds.Contains(t.CategoryId));
 
         var totalCount = await query.CountAsync(cancellationToken);
         var pageCount = Math.Max(1, (totalCount + pageSize - 1) / pageSize);

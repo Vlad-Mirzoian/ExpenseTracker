@@ -59,6 +59,7 @@ builder.Services.AddOptions<MonobankOptions>()
     .BindConfiguration(MonobankOptions.SectionName)
     .ValidateDataAnnotations()
     .Validate(MonobankOptions.HasValidBaseUrl, "Monobank:BaseUrl має бути абсолютною http(s)-адресою, що закінчується на «/».")
+    .Validate(MonobankOptions.HasValidPublicBaseUrl, "Monobank:PublicBaseUrl має бути абсолютною https-адресою, що закінчується на «/».")
     .ValidateOnStart();
 builder.Services.AddHttpClient<MonobankClient>((services, client) =>
 {
@@ -67,7 +68,10 @@ builder.Services.AddHttpClient<MonobankClient>((services, client) =>
     client.Timeout = options.RequestTimeout;
 });
 builder.Services.AddSingleton<MonobankTokenProtector>();
-builder.Services.AddScoped<MonobankStatementSync>();
+builder.Services.AddScoped<TransactionImporter>();
+builder.Services.AddScoped<MonobankSyncService>();
+builder.Services.AddScoped<MonobankConnectionService>();
+builder.Services.AddHostedService<MonobankSyncWorker>();
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<TransactionService>();
 
@@ -101,5 +105,9 @@ app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();
 // For container orchestrators and uptime checks: 200 "Healthy" when the database answers.
 app.MapHealthChecks("/health").AllowAnonymous();
+if (app.Services.GetRequiredService<IOptions<MonobankOptions>>().Value.WebhooksEnabled)
+{
+    app.MapMonobankWebhooks();
+}
 
 await app.RunAsync();

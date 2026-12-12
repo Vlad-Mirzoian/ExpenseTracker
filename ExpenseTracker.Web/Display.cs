@@ -16,6 +16,9 @@ public static class Display
     public static string Date(DateTimeOffset value) =>
         TimeZoneInfo.ConvertTime(value, Kyiv).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 
+    public static string Time(DateTimeOffset value) =>
+        TimeZoneInfo.ConvertTime(value, Kyiv).ToString("HH:mm", CultureInfo.InvariantCulture);
+
     public static string DateTime(DateTimeOffset value) =>
         TimeZoneInfo.ConvertTime(value, Kyiv).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
 

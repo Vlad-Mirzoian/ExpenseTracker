@@ -15,7 +15,7 @@ namespace ExpenseTracker.Web.Pages;
 public sealed class IndexModel(
     CategoryService categoryService,
     TransactionService transactionService,
-    MonobankStatementSync monobankSync) : PageModel
+    MonobankConnectionService monobank) : PageModel
 {
     public const int PageSize = 15;
 
@@ -34,7 +34,8 @@ public sealed class IndexModel(
 
     public CategoryTransactions? CategoryView { get; private set; }
 
-    public bool SyncFailed { get; private set; }
+    /// <summary>The background sync state; <c>null</c> without a Monobank connection.</summary>
+    public MonobankStatus? Monobank { get; private set; }
 
     /// <summary>Series for wwwroot/js/charts.js, keyed by the <c>data-series</c> attribute of a canvas.</summary>
     public Dictionary<string, ChartSeries> ChartData { get; } = [];
@@ -44,9 +45,9 @@ public sealed class IndexModel(
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
+        // Monobank is never called here: the background sync keeps the data fresh.
         var userId = User.GetUserId();
-        var sync = await monobankSync.SyncIfDueAsync(userId, cancellationToken);
-        SyncFailed = sync.Status == SyncStatus.Failed;
+        Monobank = await monobank.GetStatusAsync(userId, cancellationToken);
 
         Categories = await categoryService.GetVisibleAsync(userId, cancellationToken);
         if (CategoryId is { } categoryId)
@@ -103,6 +104,14 @@ public sealed class IndexModel(
     {
         var result = await transactionService.ChangeCategoryAsync(User.GetUserId(), transactionId, newCategoryId, cancellationToken);
         return BackToView(result, "Категорію транзакції змінено.");
+    }
+
+    public async Task<IActionResult> OnPostRefreshAsync(CancellationToken cancellationToken)
+    {
+        var expectedAt = await monobank.RequestRefreshAsync(User.GetUserId(), cancellationToken);
+        return expectedAt is { } at
+            ? BackToView(OperationResult.Ok, $"Оновлення заплановано: запит до Monobank — близько {Display.Time(at)}.")
+            : BackToView(OperationResult.Invalid("Оновити неможливо: Monobank не приймає токен. Вкажіть новий у налаштуваннях."), string.Empty);
     }
 
     private RedirectToPageResult BackToView(OperationResult result, string successMessage)

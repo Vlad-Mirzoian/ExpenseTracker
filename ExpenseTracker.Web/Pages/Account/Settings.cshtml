@@ -11,6 +11,83 @@
     </div>
     <partial name="_Flash" />
 
+    @if (Model.Monobank is { } monobank)
+    {
+        <section id="monobank" class="mb-6 rounded-lg bg-white p-6 shadow-md">
+            <h2 class="mb-1 text-lg font-semibold">Monobank</h2>
+            <p class="mb-4 text-sm text-gray-500">
+                @if (monobank.ClientName is not null)
+                {
+                    <span>Власник: <strong>@monobank.ClientName</strong>.</span>
+                }
+                @if (monobank.Status.TokenInvalid)
+                {
+                    <span data-monobank="token-invalid" class="text-red-700">@(monobank.Status.LastError ?? "Monobank не приймає токен.")</span>
+                }
+                else if (monobank.Status.UpdatedAt is { } updatedAt)
+                {
+                    <span>Оновлено @Display.DateTime(updatedAt).</span>
+                }
+            </p>
+            <p class="mb-4 text-sm text-gray-500" data-monobank="webhook">
+                @if (!monobank.WebhooksEnabled)
+                {
+                    <span>Нові операції завантажуються періодично, у фоні.</span>
+                }
+                else if (monobank.WebhookRegistered)
+                {
+                    <span>Нові операції надходять одразу (вебхук Monobank увімкнено).</span>
+                }
+                else
+                {
+                    <span>Вебхук Monobank ще не зареєстровано: нові операції поки завантажуються періодично.</span>
+                }
+            </p>
+
+            <form method="post" asp-page-handler="SaveAccounts" class="mb-6">
+                <fieldset>
+                    <legend class="mb-2 font-medium">Рахунки в статистиці</legend>
+                    <p class="mb-3 text-sm text-gray-500">
+                        Синхронізуються лише вибрані рахунки. Банки за замовчуванням не враховуються: переказ у банку вже є витратою картки.
+                        Валютні рахунки не можна додати до гривневої статистики.
+                    </p>
+                    @if (monobank.Accounts.Count == 0)
+                    {
+                        <p class="text-sm text-gray-500">Monobank ще не повідомив про рахунки.</p>
+                    }
+                    <ul class="mb-4 space-y-2">
+                        @foreach (var account in monobank.Accounts)
+                        {
+                            <li>
+                                <label class="flex items-center gap-2 @(account.CanCountInStats ? null : "text-gray-400")">
+                                    <input type="checkbox" name="includedAccountIds" value="@account.Id"
+                                           checked="@account.IncludeInStats" disabled="@(!account.CanCountInStats)"
+                                           class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                                    <span>@account.Title</span>
+                                    @if (!account.IsActive)
+                                    {
+                                        <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">закрито</span>
+                                    }
+                                </label>
+                            </li>
+                        }
+                    </ul>
+                </fieldset>
+                <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Зберегти рахунки</button>
+            </form>
+
+            <form method="post" asp-page-handler="ChangeToken" class="space-y-4" novalidate>
+                <div>
+                    <label asp-for="ChangeToken.NewToken" class="block text-sm font-medium text-gray-700"></label>
+                    <input asp-for="ChangeToken.NewToken" autocomplete="off" class="@InputClass" />
+                    <span asp-validation-for="ChangeToken.NewToken" class="text-sm text-red-600"></span>
+                    <p class="mt-1 text-sm text-gray-500">Токен можна отримати на <a href="https://api.monobank.ua/" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">api.monobank.ua</a>.</p>
+                </div>
+                <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Замінити токен</button>
+            </form>
+        </section>
+    }
+
     <section class="mb-6 rounded-lg bg-white p-6 shadow-md">
         <h2 class="mb-1 text-lg font-semibold">Змінити логін</h2>
         <p class="mb-4 text-sm text-gray-500">Поточний логін: <strong>@User.Identity!.Name</strong>. Інші сеанси буде завершено.</p>

@@ -1,0 +1,230 @@
+﻿using ExpenseTracker.Data;
+using ExpenseTracker.Data.Model;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace ExpenseTracker.Web.Services.Monobank;
+
+/// <summary>The result of checking a token with client-info: the info or a message for the form.</summary>
+public sealed record TokenCheck(MonobankClientInfo? ClientInfo, string? Error);
+
+/// <summary>The sync state shown above the statistics.</summary>
+/// <param name="UpdatedAt">All counted accounts are complete up to this time; <c>null</c> before the first fetch.</param>
+/// <param name="HistoryMonthsLoaded">Months of history loaded for every counted account.</param>
+/// <param name="RefreshExpectedAt">An «update now» request is pending and should be served about then.</param>
+public sealed record MonobankStatus(
+    bool TokenInvalid,
+    string? LastError,
+    bool HasAccountsInStats,
+    DateTimeOffset? UpdatedAt,
+    bool LoadingHistory,
+    int HistoryMonthsLoaded,
+    int HistoryMonths,
+    DateTimeOffset? RefreshExpectedAt);
+
+public sealed record AccountView(Guid Id, string Title, BankAccountKind Kind, bool IncludeInStats, bool CanCountInStats, bool IsActive);
+
+public sealed record MonobankSettings(
+    MonobankStatus Status,
+    string? ClientName,
+    IReadOnlyList<AccountView> Accounts,
+    bool WebhooksEnabled,
+    bool WebhookRegistered);
+
+/// <summary>
+/// The user's side of the Monobank connection: checking and replacing the token, choosing the
+/// counted accounts, asking for an update and reading the sync state. Page loads never call Monobank.
+/// </summary>
+public sealed class MonobankConnectionService(
+    AppDbContext db,
+    MonobankClient client,
+    MonobankTokenProtector protector,
+    TimeProvider time,
+    IOptions<MonobankOptions> options,
+    ILogger<MonobankConnectionService> logger)
+{
+    private MonobankOptions Options => options.Value;
+
+    /// <summary>Asks Monobank for client-info. Uses this token's one request per minute.</summary>
+    public async Task<TokenCheck> CheckTokenAsync(string token, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return new TokenCheck(await client.GetClientInfoAsync(token, cancellationToken), null);
+        }
+        catch (MonobankApiException ex) when (ex.IsInvalidToken)
+        {
+            return new TokenCheck(null, MonobankMessages.TokenNotAccepted);
+        }
+        catch (MonobankApiException ex) when (ex.IsRateLimited)
+        {
+            return new TokenCheck(null, MonobankMessages.TooManyRequests);
+        }
+        catch (Exception ex) when (ex is MonobankApiException or HttpRequestException or System.Text.Json.JsonException
+                                   || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            logger.LogWarning(ex, "Monobank token check failed");
+            return new TokenCheck(null, MonobankMessages.CannotReach);
+        }
+    }
+
+    /// <summary>A new connection with the accounts from a successful <see cref="CheckTokenAsync"/>.</summary>
+    public MonobankConnection CreateConnection(string token, MonobankClientInfo info)
+    {
+        var now = time.GetUtcNow();
+        var connection = new MonobankConnection
+        {
+            ProtectedToken = protector.Protect(token),
+            CreatedAt = now,
+            Status = MonobankConnectionStatus.Active,
+            // The check has just used this token's request.
+            NextRequestAt = now + MonobankSchedule.RequestInterval,
+        };
+        MonobankAccountMapper.Apply(connection, info, now);
+        return connection;
+    }
+
+    public async Task<OperationResult> ReplaceTokenAsync(Guid userId, string token, CancellationToken cancellationToken = default)
+    {
+        var connection = await db.MonobankConnections
+            .Include(c => c.Accounts)
+            .SingleOrDefaultAsync(c => c.UserId == userId, cancellationToken);
+        if (connection is null)
+        {
+            return OperationResult.NotFound("Підключення до Monobank не знайдено.");
+        }
+
+        var check = await CheckTokenAsync(token, cancellationToken);
+        if (check.ClientInfo is not { } info)
+        {
+            return OperationResult.Invalid(check.Error!);
+        }
+
+        var now = time.GetUtcNow();
+        connection.ProtectedToken = protector.Protect(token);
+        connection.Status = MonobankConnectionStatus.Active;
+        connection.LastError = null;
+        connection.NextRequestAt = now + MonobankSchedule.RequestInterval;
+        // The webhook belongs to the old token.
+        connection.WebhookBaseUrl = null;
+        connection.WebhookAttemptAt = null;
+        MonobankAccountMapper.Apply(connection, info, now);
+        await db.SaveChangesAsync(cancellationToken);
+        return OperationResult.Ok;
+    }
+
+    /// <summary>
+    /// Counts exactly the given accounts in the statistics. Accounts in other currencies cannot be counted.
+    /// </summary>
+    public async Task<OperationResult> SetAccountsInStatsAsync(
+        Guid userId, IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken = default)
+    {
+        var accounts = await db.BankAccounts.Where(a => a.UserId == userId).ToListAsync(cancellationToken);
+        if (accounts.Count == 0)
+        {
+            return OperationResult.NotFound("Рахунків не знайдено.");
+        }
+        foreach (var account in accounts)
+        {
+            account.IncludeInStats = account.CanCountInStats && accountIds.Contains(account.Id);
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        return OperationResult.Ok;
+    }
+
+    /// <summary>
+    /// Asks the background sync to fetch new operations of every counted account at its next turn.
+    /// </summary>
+    /// <returns>About when that turn comes, or <c>null</c> when the connection cannot sync.</returns>
+    public async Task<DateTimeOffset?> RequestRefreshAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var now = time.GetUtcNow();
+        var updated = await db.MonobankConnections
+            .Where(c => c.UserId == userId && c.Status == MonobankConnectionStatus.Active)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.RefreshRequestedAt, now), cancellationToken);
+        if (updated == 0)
+        {
+            return null;
+        }
+        var nextRequestAt = await db.MonobankConnections
+            .Where(c => c.UserId == userId)
+            .Select(c => c.NextRequestAt)
+            .SingleAsync(cancellationToken);
+        return nextRequestAt > now ? nextRequestAt : now;
+    }
+
+    public async Task<MonobankStatus?> GetStatusAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var connection = await LoadAsync(userId, cancellationToken);
+        return connection is null ? null : StatusOf(connection);
+    }
+
+    public async Task<MonobankSettings?> GetSettingsAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var connection = await LoadAsync(userId, cancellationToken);
+        if (connection is null)
+        {
+            return null;
+        }
+
+        var accounts = connection.Accounts
+            .OrderByDescending(a => a.IsActive)
+            .ThenBy(a => a.Kind)
+            .ThenByDescending(a => a.CanCountInStats)
+            .ThenBy(a => a.Title, StringComparer.CurrentCulture)
+            .Select(a => new AccountView(a.Id, a.Title, a.Kind, a.IncludeInStats, a.CanCountInStats, a.IsActive))
+            .ToList();
+        return new MonobankSettings(
+            StatusOf(connection),
+            connection.ClientName,
+            accounts,
+            Options.WebhooksEnabled,
+            Options.WebhooksEnabled && connection.WebhookBaseUrl == Options.PublicBaseUrl!.AbsoluteUri);
+    }
+
+    private Task<MonobankConnection?> LoadAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.MonobankConnections
+            .AsNoTracking()
+            .Include(c => c.Accounts)
+            .SingleOrDefaultAsync(c => c.UserId == userId, cancellationToken);
+
+    private MonobankStatus StatusOf(MonobankConnection connection)
+    {
+        var now = time.GetUtcNow();
+        var counted = connection.Accounts.Where(a => a.IsActive && a.IncludeInStats).ToList();
+        var historyMonths = Options.HistoryMonths;
+
+        DateTimeOffset? updatedAt = counted.Count > 0 && counted.All(a => a.SyncedUntil is not null)
+            ? counted.Min(a => a.SyncedUntil)
+            : null;
+        var monthsLoaded = counted.Count == 0 ? 0 : counted.Min(a => MonthsLoaded(a, now, historyMonths));
+        var refreshPending = connection.RefreshRequestedAt is { } refresh
+                             && counted.Any(a => a.SyncedUntil is null || a.SyncedUntil < refresh);
+
+        return new MonobankStatus(
+            TokenInvalid: connection.Status == MonobankConnectionStatus.InvalidToken,
+            LastError: connection.LastError,
+            HasAccountsInStats: counted.Count > 0,
+            UpdatedAt: updatedAt,
+            LoadingHistory: counted.Any(a => !a.BackfillDone),
+            HistoryMonthsLoaded: monthsLoaded,
+            HistoryMonths: historyMonths,
+            RefreshExpectedAt: refreshPending && connection.Status == MonobankConnectionStatus.Active
+                ? (connection.NextRequestAt > now ? connection.NextRequestAt : now)
+                : null);
+    }
+
+    private static int MonthsLoaded(BankAccount account, DateTimeOffset now, int historyMonths)
+    {
+        if (account.BackfillDone)
+        {
+            return historyMonths;
+        }
+        if (account.BackfilledFrom is not { } from)
+        {
+            return 0;
+        }
+        var months = (int)((now - from).TotalDays / 30.44);
+        return Math.Clamp(months, 0, historyMonths);
+    }
+}

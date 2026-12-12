@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Tests;
 
-public sealed class AuthTests(AppFixture fixture) : AppTestBase(fixture)
+public sealed class AuthTests(AppFixture fixture) : AppTestBase(fixture), IClassFixture<AppFixture>
 {
     [Fact]
     public async Task Anonymous_user_is_sent_to_the_login_page()

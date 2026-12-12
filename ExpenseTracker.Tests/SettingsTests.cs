@@ -3,7 +3,7 @@ using ExpenseTracker.Tests.Infrastructure;
 
 namespace ExpenseTracker.Tests;
 
-public sealed class SettingsTests(AppFixture fixture) : AppTestBase(fixture)
+public sealed class SettingsTests(AppFixture fixture) : AppTestBase(fixture), IClassFixture<AppFixture>
 {
     private const string NewPassword = "N3wPassword!";
 
@@ -20,6 +20,9 @@ public sealed class SettingsTests(AppFixture fixture) : AppTestBase(fixture)
 
         Assert.Equal("/Account/Settings", result.RedirectPath);
         Assert.Equal("Пароль змінено.", (await user.Client.FollowAsync(result)).SuccessMessage);
+        // The stamp is checked once more than ValidationInterval (zero here) has passed since the
+        // cookie was issued; the cookie keeps whole seconds and the fake clock stands still.
+        App.Time.Advance(TimeSpan.FromSeconds(1));
         Assert.Equal(HttpStatusCode.Redirect, (await otherSession.GetAsync("/Account/Settings")).Status);
 
         var signIn = App.CreatePageClient();

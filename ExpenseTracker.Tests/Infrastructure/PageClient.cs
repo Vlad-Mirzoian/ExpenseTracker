@@ -61,7 +61,16 @@ public sealed record PageResult(HttpStatusCode Status, Uri? Location, IHtmlDocum
 
     public string? ErrorMessage => Document.QuerySelector("[data-flash=error]")?.TextContent.Trim();
 
-    public bool HasSyncWarning => Document.QuerySelector("[data-sync-warning]") is not null;
+    /// <summary>The Monobank banner above the statistics: <c>token-invalid</c>, <c>error</c> or <c>null</c>.</summary>
+    public string? MonobankAlert => Document
+        .QuerySelector("[data-monobank=token-invalid], [data-monobank=error]")?
+        .GetAttribute("data-monobank");
+
+    /// <summary>The text of the element with this <c>data-monobank</c> value, whitespace collapsed.</summary>
+    public string? MonobankText(string part) =>
+        Document.QuerySelector($"[data-monobank={part}]") is { } element
+            ? string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            : null;
 
     /// <summary>Validation messages next to fields and in the summary.</summary>
     public IReadOnlyList<string> ValidationErrors => Document

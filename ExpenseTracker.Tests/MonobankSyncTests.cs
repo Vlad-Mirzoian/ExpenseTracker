@@ -1,94 +1,353 @@
 ﻿using System.Net;
 using ExpenseTracker.Data;
+using ExpenseTracker.Data.Model;
 using ExpenseTracker.Tests.Infrastructure;
+using ExpenseTracker.Web.Services.Categories;
+using ExpenseTracker.Web.Services.Monobank;
+using ExpenseTracker.Web.Services.Transactions;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Tests;
 
-public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
+public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture), IClassFixture<AppFixture>
 {
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(10);
+
+    private DateTimeOffset Now => App.Time.GetUtcNow();
+
     [Fact]
-    public async Task Opening_the_overview_imports_the_last_30_days()
+    public async Task Sign_up_reads_the_accounts_and_counts_only_hryvnia_cards()
     {
-        var user = await SignUpAsync();
-        var now = App.Time.GetUtcNow();
-        App.Monobank.RespondWithStatement(
-            FakeMonobank.Item("op-1", -123_45, 5411, now.AddHours(-1), "Сільпо"),
-            FakeMonobank.Item("op-2", -50_00, 9999, now.AddHours(-2), "Невідомий MCC"),
-            FakeMonobank.Item("op-3", 1000_00, 0, now.AddHours(-3), "Поповнення"));
+        FakeMonobankAccount dollars = null!;
+        var user = await SignUpAsync(bank: b =>
+        {
+            dollars = b.AddCard(currencyCode: 840);
+            b.AddJar("На відпустку");
+        });
 
-        var page = await user.Client.GetAsync("/");
-
-        Assert.Equal(HttpStatusCode.OK, page.Status);
-        Assert.False(page.HasSyncWarning);
-        var request = Assert.Single(App.Monobank.RequestsWithToken(user.MonobankToken));
-        var to = now.ToUnixTimeSeconds();
-        Assert.Equal($"/personal/statement/0/{to - (long)TimeSpan.FromDays(30).TotalSeconds}/{to}", request.Path);
-
-        var imported = await App.WithDbAsync(db => db.Transactions
-            .Where(t => t.UserId == user.Id)
-            .OrderBy(t => t.ExternalId)
-            .Select(t => new { t.ExternalId, t.Amount, t.CategoryId })
+        var accounts = await App.WithDbAsync(db => db.BankAccounts
+            .Where(a => a.UserId == user.Id)
+            .OrderBy(a => a.Kind).ThenByDescending(a => a.CurrencyCode)
+            .Select(a => new { a.Title, a.IncludeInStats })
             .ToListAsync());
         Assert.Equal(
-            [("op-1", -123.45m, Supermarkets), ("op-2", -50m, BuiltInCategories.Other), ("op-3", 1000m, BuiltInCategories.Other)],
-            imported.Select(t => (t.ExternalId, t.Amount, t.CategoryId)));
+            [($"Чорна картка ··{user.Bank.Card.Last4}", true), ($"Чорна картка ··{dollars.Last4} (USD)", false), ("Банка «На відпустку»", false)],
+            accounts.Select(a => (a.Title, a.IncludeInStats)));
+
+        var connection = await App.WithDbAsync(db => db.MonobankConnections.SingleAsync(c => c.UserId == user.Id));
+        Assert.Equal("Тестовий Клієнт", connection.ClientName);
+        Assert.Equal(Now + MonobankSchedule.RequestInterval, connection.NextRequestAt);
+        Assert.Single(App.Monobank.RequestsWithToken(user.MonobankToken));
     }
 
     [Fact]
-    public async Task Monobank_is_asked_at_most_once_a_minute()
+    public async Task A_token_Monobank_rejects_is_a_form_error_and_creates_nothing()
+    {
+        var client = App.CreatePageClient();
+        var userName = NewUserName();
+
+        await client.GetAsync("/Auth/Register");
+        var page = await client.PostAsync("/Auth/Register",
+            ("Input.UserName", userName),
+            ("Input.Password", Password),
+            ("Input.ConfirmPassword", Password),
+            ("Input.MonobankToken", NewToken()));
+
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("Monobank не прийняв цей токен. Перевірте, що його скопійовано повністю.", page.ValidationErrors);
+        Assert.False(await App.WithDbAsync(db => db.Users.AnyAsync(u => u.UserName == userName)));
+    }
+
+    [Fact]
+    public async Task Mistakes_in_the_form_are_reported_without_asking_Monobank()
+    {
+        var existing = await SignUpAsync();
+        var token = NewToken();
+        App.Monobank.AddClient(token);
+        var client = App.CreatePageClient();
+
+        await client.GetAsync("/Auth/Register");
+        var page = await client.PostAsync("/Auth/Register",
+            ("Input.UserName", existing.UserName),
+            ("Input.Password", "12345678"),
+            ("Input.ConfirmPassword", "12345678"),
+            ("Input.MonobankToken", token));
+
+        Assert.Contains("Цей логін уже зайнятий.", page.ValidationErrors);
+        Assert.Contains("Пароль має містити хоча б одну літеру.", page.ValidationErrors);
+        Assert.Empty(App.Monobank.RequestsWithToken(token));
+    }
+
+    [Fact]
+    public async Task The_history_loads_in_31_day_windows_within_the_rate_limit()
+    {
+        var start = Now;
+        var user = await SignUpAsync(bank: b =>
+        {
+            // An operation every 3 days for 14 months, the newest a minute ago.
+            for (var age = TimeSpan.FromMinutes(1); age < TimeSpan.FromDays(14 * 30.5); age += TimeSpan.FromDays(3))
+            {
+                b.Card.AddOperation(start - age, -100_00);
+            }
+        });
+
+        await App.SyncForAsync(TimeSpan.FromSeconds(75));
+        var loading = await user.Client.GetAsync("/");
+        Assert.Equal("Завантажуємо історію: 1 з 12 міс.", loading.MonobankText("history"));
+
+        await App.SyncForAsync(TimeSpan.FromMinutes(25));
+
+        var requests = App.Monobank.RequestsWithToken(user.MonobankToken);
+        // No 429 (too often) and no 400 (window too long); never two requests within a minute.
+        Assert.All(requests, r => Assert.Equal(HttpStatusCode.OK, r.Status));
+        Assert.All(requests.Zip(requests.Skip(1)), pair => Assert.True(pair.Second.Time - pair.First.Time >= FakeMonobank.RateLimit));
+        Assert.All(requests.Where(r => r.IsStatement), r => Assert.Equal(user.Bank.Card.Id, r.Account));
+
+        var imported = (await App.WithDbAsync(db => db.Transactions
+            .Where(t => t.UserId == user.Id)
+            .Select(t => t.ExternalId)
+            .ToListAsync())).ToHashSet();
+        var operations = user.Bank.Card.Operations;
+        // Everything of the last 12 months is there, nothing older than 12 months before the start.
+        Assert.Subset(imported, operations.Where(o => Time(o) >= Now.AddMonths(-12)).Select(o => o.Id).ToHashSet());
+        Assert.Superset(imported, operations.Where(o => Time(o) >= start.AddMonths(-12)).Select(o => o.Id).ToHashSet());
+
+        Assert.True(await App.WithDbAsync(db => db.BankAccounts.Where(a => a.Id == user.CardId).Select(a => a.BackfillDone).SingleAsync()));
+        var page = await user.Client.GetAsync("/");
+        Assert.Null(page.MonobankText("history"));
+        Assert.StartsWith("Оновлено", page.MonobankText("status"));
+    }
+
+    [Fact]
+    public async Task New_operations_arrive_with_the_next_poll_and_a_settled_hold_keeps_its_row_and_manual_category()
+    {
+        var user = await SignUpAsync();
+        await App.SyncForAsync(TimeSpan.FromMinutes(15));
+
+        var hold = user.Bank.Card.AddOperation(Now, -100_00, mcc: 5411, description: "АТБ", hold: true);
+        await App.SyncForAsync(PollInterval + MonobankSchedule.TickInterval);
+
+        var saved = await App.WithDbAsync(db => db.Transactions.SingleAsync(t => t.UserId == user.Id));
+        Assert.Equal((hold.Id, true, -100m, Supermarkets), (saved.ExternalId, saved.Hold, saved.Amount, saved.CategoryId));
+
+        await user.Client.GetAsync($"/?categoryId={Supermarkets}");
+        await user.Client.PostAsync("/?handler=ChangeTransactionCategory",
+            ("transactionId", saved.Id.ToString()), ("newCategoryId", Cafes.ToString()));
+        user.Bank.Card.Replace(hold.Id, -95_00, "АТБ-Маркет", hold: false);
+        await App.SyncForAsync(PollInterval + MonobankSchedule.TickInterval);
+
+        var settled = await App.WithDbAsync(db => db.Transactions.SingleAsync(t => t.UserId == user.Id));
+        Assert.Equal(
+            (saved.Id, false, -95m, "АТБ-Маркет", Cafes, true),
+            (settled.Id, settled.Hold, settled.Amount, settled.Description, settled.CategoryId, settled.IsManuallyCategorized));
+    }
+
+    [Fact]
+    public async Task Update_now_fetches_new_operations_before_the_poll_interval()
+    {
+        var user = await SignUpAsync();
+        await App.SyncForAsync(TimeSpan.FromMinutes(15));
+        user.Bank.Card.AddOperation(Now, -42_00, mcc: 5814, description: "Кава");
+
+        await user.Client.GetAsync("/");
+        var result = await user.Client.PostAsync("/?handler=Refresh");
+        var page = await user.Client.FollowAsync(result);
+
+        Assert.Equal("/", result.RedirectPath);
+        Assert.StartsWith("Оновлення заплановано", page.SuccessMessage);
+        Assert.NotNull(page.MonobankText("refresh-pending"));
+
+        await App.SyncForAsync(TimeSpan.FromSeconds(75));
+        Assert.True(await App.WithDbAsync(db => db.Transactions.AnyAsync(t => t.UserId == user.Id && t.Description == "Кава")));
+        Assert.Null((await user.Client.GetAsync("/")).MonobankText("refresh-pending"));
+    }
+
+    [Fact]
+    public async Task Too_many_requests_postpones_the_next_one()
+    {
+        var user = await SignUpAsync();
+        App.Monobank.Override = request => TokenOf(request) == user.MonobankToken
+            ? FakeMonobank.Error(HttpStatusCode.TooManyRequests, "Too many requests")
+            : null;
+        try
+        {
+            await App.SyncForAsync(TimeSpan.FromSeconds(75));
+            var attempts = App.Monobank.RequestsWithToken(user.MonobankToken).Count;
+            await App.SyncForAsync(MonobankSchedule.RateLimitedDelay - TimeSpan.FromSeconds(30));
+            Assert.Equal(attempts, App.Monobank.RequestsWithToken(user.MonobankToken).Count);
+        }
+        finally
+        {
+            App.Monobank.Override = null;
+        }
+
+        await App.SyncForAsync(TimeSpan.FromSeconds(45));
+        Assert.Equal(HttpStatusCode.OK, App.Monobank.RequestsWithToken(user.MonobankToken)[^1].Status);
+    }
+
+    [Fact]
+    public async Task A_revoked_token_stops_the_sync_until_a_new_one_is_saved()
+    {
+        var user = await SignUpAsync();
+        App.Monobank.RevokeToken(user.MonobankToken);
+
+        await App.SyncForAsync(TimeSpan.FromSeconds(75));
+        var requests = App.Monobank.RequestsWithToken(user.MonobankToken).Count;
+        await App.SyncForAsync(TimeSpan.FromMinutes(5));
+
+        Assert.Equal(requests, App.Monobank.RequestsWithToken(user.MonobankToken).Count);
+        Assert.Equal("token-invalid", (await user.Client.GetAsync("/")).MonobankAlert);
+
+        await user.Client.GetAsync("/Account/Settings");
+        var rejected = await user.Client.PostAsync("/Account/Settings?handler=ChangeToken", ("ChangeToken.NewToken", NewToken()));
+        Assert.Contains("Monobank не прийняв цей токен. Перевірте, що його скопійовано повністю.", rejected.ValidationErrors);
+
+        var newToken = NewToken();
+        App.Monobank.AddClient(newToken, user.Bank);
+        var saved = await user.Client.PostAsync("/Account/Settings?handler=ChangeToken", ("ChangeToken.NewToken", newToken));
+        Assert.Equal("/Account/Settings", saved.RedirectPath);
+        Assert.Equal("Токен збережено. Синхронізацію з Monobank відновлено.", (await user.Client.FollowAsync(saved)).SuccessMessage);
+
+        await App.SyncForAsync(TimeSpan.FromSeconds(75));
+        Assert.Contains(App.Monobank.RequestsWithToken(newToken), r => r.IsStatement && r.Status == HttpStatusCode.OK);
+        Assert.Null((await user.Client.GetAsync("/")).MonobankAlert);
+    }
+
+    [Fact]
+    public async Task A_network_error_shows_a_warning_next_to_the_saved_data_until_the_next_success()
+    {
+        var user = await SignUpAsync();
+        await AddTransactionsAsync(NewTransaction(user.Id, Cafes, -60m, "Збережена"));
+        App.Monobank.Override = request =>
+        {
+            if (TokenOf(request) == user.MonobankToken)
+            {
+                throw new HttpRequestException("Connection refused");
+            }
+            return null;
+        };
+        try
+        {
+            await App.SyncForAsync(TimeSpan.FromSeconds(75));
+        }
+        finally
+        {
+            App.Monobank.Override = null;
+        }
+
+        var page = await user.Client.GetAsync($"/?categoryId={Cafes}");
+        Assert.Equal("error", page.MonobankAlert);
+        Assert.Contains("Збережена", page.Text);
+
+        await App.SyncForAsync(MonobankSchedule.ErrorDelay + MonobankSchedule.TickInterval);
+        Assert.Null((await user.Client.GetAsync("/")).MonobankAlert);
+    }
+
+    [Fact]
+    public async Task Windows_that_come_back_full_are_requested_again_until_complete()
+    {
+        var start = Now;
+        var user = await SignUpAsync(bank: b =>
+        {
+            // 1200 operations in the last 25 days: a window returns only the newest 500.
+            for (var i = 1; i <= 1200; i++)
+            {
+                b.Card.AddOperation(start - TimeSpan.FromMinutes(30 * i), -1_00);
+            }
+        });
+        await App.SyncForAsync(TimeSpan.FromMinutes(20));
+        Assert.Equal(1200, await CountAsync(user));
+
+        // 700 late operations within the last hour: the next poll is cut short and the rest is fetched again.
+        var now = Now;
+        for (var i = 1; i <= 700; i++)
+        {
+            user.Bank.Card.AddOperation(now - TimeSpan.FromSeconds(i), -1_00);
+        }
+        await App.SyncForAsync(PollInterval + TimeSpan.FromMinutes(3));
+
+        Assert.Equal(1900, await CountAsync(user));
+        Assert.All(App.Monobank.RequestsWithToken(user.MonobankToken), r => Assert.Equal(HttpStatusCode.OK, r.Status));
+    }
+
+    [Fact]
+    public async Task Only_counted_accounts_are_synced_and_shown()
+    {
+        FakeMonobankAccount jar = null!, dollars = null!;
+        var user = await SignUpAsync(bank: b =>
+        {
+            jar = b.AddJar("Подарунки");
+            dollars = b.AddCard(currencyCode: 840);
+        });
+        jar.AddOperation(Now - TimeSpan.FromDays(1), 500_00, mcc: 4829, description: "Поповнення банки");
+        user.Bank.Card.AddOperation(Now - TimeSpan.FromDays(1), -200_00, mcc: 5411, description: "Сільпо");
+        await App.SyncForAsync(TimeSpan.FromMinutes(3));
+
+        Assert.DoesNotContain(App.Monobank.RequestsWithToken(user.MonobankToken), r => r.Account == jar.Id || r.Account == dollars.Id);
+        Assert.Equal((200m, 0m), await TotalsAsync(user));
+
+        var jarId = await AccountIdAsync(user, jar);
+        var dollarsId = await AccountIdAsync(user, dollars);
+        var settings = await user.Client.GetAsync("/Account/Settings");
+        Assert.True(settings.Document.QuerySelector($"input[value='{dollarsId}']")!.HasAttribute("disabled"));
+
+        // The dollar account cannot be counted even if the form says so.
+        var saved = await user.Client.PostAsync("/Account/Settings?handler=SaveAccounts",
+            ("includedAccountIds", user.CardId.ToString()), ("includedAccountIds", jarId.ToString()), ("includedAccountIds", dollarsId.ToString()));
+        Assert.Equal("Рахунки збережено.", (await user.Client.FollowAsync(saved)).SuccessMessage);
+        await App.SyncForAsync(TimeSpan.FromMinutes(3));
+
+        Assert.Contains(App.Monobank.RequestsWithToken(user.MonobankToken), r => r.Account == jar.Id);
+        Assert.DoesNotContain(App.Monobank.RequestsWithToken(user.MonobankToken), r => r.Account == dollars.Id);
+        Assert.Equal((200m, 500m), await TotalsAsync(user));
+
+        await user.Client.PostAsync("/Account/Settings?handler=SaveAccounts", ("includedAccountIds", jarId.ToString()));
+        Assert.Equal((0m, 500m), await TotalsAsync(user));
+    }
+
+    [Fact]
+    public async Task Pages_never_call_Monobank()
     {
         var user = await SignUpAsync();
 
         await user.Client.GetAsync("/");
         await user.Client.GetAsync($"/?categoryId={Cafes}");
-        App.Time.Advance(TimeSpan.FromSeconds(59));
-        await user.Client.GetAsync("/");
-        Assert.Single(App.Monobank.RequestsWithToken(user.MonobankToken));
-
-        App.Time.Advance(TimeSpan.FromSeconds(2));
-        await user.Client.GetAsync("/");
-        Assert.Equal(2, App.Monobank.RequestsWithToken(user.MonobankToken).Count);
-    }
-
-    [Fact]
-    public async Task A_repeated_statement_adds_only_new_operations()
-    {
-        var user = await SignUpAsync();
-        var now = App.Time.GetUtcNow();
-        var first = FakeMonobank.Item("dup-1", -10_00, 5411, now.AddHours(-2));
-        App.Monobank.RespondWithStatement(first);
-        await user.Client.GetAsync("/");
-
-        App.Time.Advance(TimeSpan.FromMinutes(2));
-        App.Monobank.RespondWithStatement(first, FakeMonobank.Item("dup-2", -20_00, 5411, now.AddMinutes(1)));
-        await user.Client.GetAsync("/");
-
-        var ids = await App.WithDbAsync(db => db.Transactions.Where(t => t.UserId == user.Id).Select(t => t.ExternalId).OrderBy(id => id).ToListAsync());
-        Assert.Equal(["dup-1", "dup-2"], ids);
-    }
-
-    [Fact]
-    public async Task A_Monobank_error_shows_a_warning_and_the_saved_data()
-    {
-        var user = await SignUpAsync();
-        await AddTransactionsAsync(NewTransaction(user.Id, Cafes, -60m, "Збережена"));
-        App.Monobank.RespondWithError(HttpStatusCode.Forbidden, "Unknown 'X-Token'");
-
-        var page = await user.Client.GetAsync($"/?categoryId={Cafes}");
-
-        Assert.Equal(HttpStatusCode.OK, page.Status);
-        Assert.True(page.HasSyncWarning);
-        Assert.Contains("Збережена", page.Text);
-    }
-
-    [Fact]
-    public async Task Settings_page_does_not_call_Monobank()
-    {
-        var user = await SignUpAsync();
-
         await user.Client.GetAsync("/Account/Settings");
 
-        Assert.Empty(App.Monobank.RequestsWithToken(user.MonobankToken));
+        // Only the token check at sign-up.
+        Assert.Single(App.Monobank.RequestsWithToken(user.MonobankToken));
+    }
+
+    [Fact]
+    public async Task Without_a_public_address_there_are_no_webhooks()
+    {
+        var user = await SignUpAsync();
+        await App.SyncForAsync(TimeSpan.FromMinutes(2));
+
+        Assert.DoesNotContain(App.Monobank.RequestsWithToken(user.MonobankToken), r => r.Path == "/personal/webhook");
+        Assert.Equal(HttpStatusCode.NotFound, (await App.CreatePageClient().GetAsync("/webhooks/monobank/anything")).Status);
+        Assert.Equal("Нові операції завантажуються періодично, у фоні.",
+            (await user.Client.GetAsync("/Account/Settings")).MonobankText("webhook"));
+    }
+
+    private static DateTimeOffset Time(MonobankStatementItem item) => DateTimeOffset.FromUnixTimeSeconds(item.Time);
+
+    private static string? TokenOf(HttpRequestMessage request) =>
+        request.Headers.TryGetValues("X-Token", out var values) ? values.Single() : null;
+
+    private Task<int> CountAsync(TestUser user) =>
+        App.WithDbAsync(db => db.Transactions.CountAsync(t => t.UserId == user.Id));
+
+    private Task<Guid> AccountIdAsync(TestUser user, FakeMonobankAccount account) =>
+        App.WithDbAsync(db => db.BankAccounts
+            .Where(a => a.UserId == user.Id && a.ExternalId == account.Id)
+            .Select(a => a.Id)
+            .SingleAsync());
+
+    private async Task<(decimal Expenses, decimal Income)> TotalsAsync(TestUser user)
+    {
+        var categories = await App.WithServiceAsync<CategoryService, IReadOnlyList<CategoryItem>>(s => s.GetVisibleAsync(user.Id));
+        var overview = await App.WithServiceAsync<TransactionService, Overview>(s => s.GetOverviewAsync(user.Id, categories));
+        return (overview.TotalExpenses, overview.TotalIncome);
     }
 }

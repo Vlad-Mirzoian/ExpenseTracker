@@ -1,0 +1,397 @@
+﻿using System.Security.Cryptography;
+using System.Text.Json;
+using ExpenseTracker.Data;
+using ExpenseTracker.Data.Model;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace ExpenseTracker.Web.Services.Monobank;
+
+/// <summary>What one sync turn of a connection did.</summary>
+public enum SyncStep
+{
+    /// <summary>Nothing was due, or the connection cannot be used.</summary>
+    None,
+
+    /// <summary>Read the list of accounts and jars.</summary>
+    ClientInfo,
+
+    /// <summary>Registered the webhook.</summary>
+    Webhook,
+
+    /// <summary>Requested again a window that came back cut short.</summary>
+    Gap,
+
+    /// <summary>Fetched new operations.</summary>
+    Forward,
+
+    /// <summary>Loaded older history.</summary>
+    Backfill,
+}
+
+/// <summary>
+/// The background sync with Monobank. Each turn of a connection makes at most one request, then
+/// waits <see cref="MonobankSchedule.RequestInterval"/>, so Monobank's limit of one request per
+/// minute per token is never exceeded. In order of priority a turn:
+/// <list type="number">
+/// <item>reads the accounts (client-info) once a day;</item>
+/// <item>registers the webhook if <see cref="MonobankOptions.PublicBaseUrl"/> is set and it is not registered;</item>
+/// <item>fetches new operations of an account that is behind;</item>
+/// <item>loads older history in windows of up to 31 days, back <see cref="MonobankOptions.HistoryMonths"/> months.</item>
+/// </list>
+/// Only accounts counted in the statistics are synced. Designed for a single app instance.
+/// </summary>
+public sealed class MonobankSyncService(
+    AppDbContext db,
+    MonobankClient client,
+    MonobankTokenProtector protector,
+    TransactionImporter importer,
+    TimeProvider time,
+    IOptions<MonobankOptions> options,
+    ILogger<MonobankSyncService> logger)
+{
+    /// <summary>Connections and webhook events handled per round; the rest wait for the next one.</summary>
+    public const int BatchSize = 100;
+
+    /// <summary>Processed webhook events are kept this long for troubleshooting.</summary>
+    public static readonly TimeSpan WebhookEventRetention = TimeSpan.FromDays(7);
+
+    private MonobankOptions Options => options.Value;
+
+    /// <summary>One round of the worker: webhook events, then every connection whose next request is due.</summary>
+    public async Task RunDueAsync(CancellationToken cancellationToken = default)
+    {
+        await ProcessWebhookEventsAsync(cancellationToken);
+
+        var now = time.GetUtcNow();
+        var due = await db.MonobankConnections
+            .Where(c => c.Status == MonobankConnectionStatus.Active && c.NextRequestAt <= now)
+            .OrderBy(c => c.NextRequestAt)
+            .Select(c => c.UserId)
+            .Take(BatchSize)
+            .ToListAsync(cancellationToken);
+
+        foreach (var userId in due)
+        {
+            await SyncNextAsync(userId, cancellationToken);
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>Makes the most important request that is due for this user, if any.</summary>
+    public async Task<SyncStep> SyncNextAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var now = time.GetUtcNow();
+        var connection = await db.MonobankConnections
+            .Include(c => c.Accounts)
+            .SingleOrDefaultAsync(c => c.UserId == userId, cancellationToken);
+        if (connection is null || connection.Status != MonobankConnectionStatus.Active || connection.NextRequestAt > now)
+        {
+            return SyncStep.None;
+        }
+
+        var (step, account) = Plan(connection, now);
+        if (step == SyncStep.None)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return step;
+        }
+
+        string token;
+        try
+        {
+            token = protector.Unprotect(connection.ProtectedToken);
+        }
+        catch (CryptographicException ex)
+        {
+            logger.LogWarning(ex, "The Monobank token of user {UserId} cannot be decrypted", userId);
+            connection.Status = MonobankConnectionStatus.InvalidToken;
+            connection.LastError = MonobankMessages.TokenUnreadable;
+            await db.SaveChangesAsync(cancellationToken);
+            return SyncStep.None;
+        }
+
+        // Monobank counts failed requests too: the slot is used whatever happens next.
+        connection.NextRequestAt = now + MonobankSchedule.RequestInterval;
+        try
+        {
+            switch (step)
+            {
+                case SyncStep.ClientInfo:
+                    await ReadClientInfoAsync(connection, token, now, cancellationToken);
+                    break;
+                case SyncStep.Webhook:
+                    await RegisterWebhookAsync(connection, token, now, cancellationToken);
+                    break;
+                case SyncStep.Gap:
+                    await FetchGapAsync(account!, token, cancellationToken);
+                    break;
+                case SyncStep.Forward:
+                    await FetchForwardAsync(account!, token, now, cancellationToken);
+                    break;
+                case SyncStep.Backfill:
+                    await FetchBackfillAsync(account!, token, now, cancellationToken);
+                    break;
+            }
+            connection.LastError = null;
+        }
+        catch (MonobankApiException ex) when (ex.IsInvalidToken)
+        {
+            logger.LogWarning("Monobank rejected the token of user {UserId}: {Error}", userId, ex.Message);
+            connection.Status = MonobankConnectionStatus.InvalidToken;
+            connection.LastError = MonobankMessages.TokenRejected;
+        }
+        catch (MonobankApiException ex) when (ex.IsRateLimited)
+        {
+            logger.LogWarning("Monobank rate-limited user {UserId}", userId);
+            connection.NextRequestAt = now + MonobankSchedule.RateLimitedDelay;
+        }
+        catch (MonobankApiException ex) when (step == SyncStep.Webhook)
+        {
+            // The address is the administrator's setting, not something the user can fix.
+            logger.LogWarning("Monobank did not accept the webhook of user {UserId}: {Error}", userId, ex.Message);
+        }
+        catch (MonobankApiException ex)
+        {
+            logger.LogWarning("Monobank request {Step} of user {UserId} failed: {Error}", step, userId, ex.Message);
+            connection.NextRequestAt = now + MonobankSchedule.ErrorDelay;
+            connection.LastError = MonobankMessages.ApiError((int)ex.StatusCode);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException
+                                   || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            logger.LogWarning(ex, "Monobank request {Step} of user {UserId} failed", step, userId);
+            connection.NextRequestAt = now + MonobankSchedule.ErrorDelay;
+            connection.LastError = MonobankMessages.Unavailable;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return step;
+    }
+
+    /// <summary>
+    /// Imports operations that arrived by webhook. Events for accounts that are not synced are skipped.
+    /// </summary>
+    public async Task<int> ProcessWebhookEventsAsync(CancellationToken cancellationToken = default)
+    {
+        var now = time.GetUtcNow();
+        var events = await db.MonobankWebhookEvents
+            .Where(e => e.ProcessedAt == null)
+            .OrderBy(e => e.ReceivedAt)
+            .Take(BatchSize)
+            .ToListAsync(cancellationToken);
+
+        foreach (var webhookEvent in events)
+        {
+            webhookEvent.ProcessedAt = now;
+            webhookEvent.Error = await ImportWebhookEventAsync(webhookEvent, cancellationToken);
+        }
+        if (events.Count > 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+        }
+
+        var keepAfter = now - WebhookEventRetention;
+        await db.MonobankWebhookEvents
+            .Where(e => e.ProcessedAt != null && e.ProcessedAt < keepAfter)
+            .ExecuteDeleteAsync(cancellationToken);
+        return events.Count;
+    }
+
+    private (SyncStep Step, BankAccount? Account) Plan(MonobankConnection connection, DateTimeOffset now)
+    {
+        if (connection.LastClientInfoAt is not { } clientInfoAt || now - clientInfoAt >= MonobankSchedule.ClientInfoInterval)
+        {
+            return (SyncStep.ClientInfo, null);
+        }
+        // A failing registration (e.g. a wrong PublicBaseUrl) must not hold up the statements.
+        if (Options.WebhooksEnabled
+            && connection.WebhookBaseUrl != Options.PublicBaseUrl!.AbsoluteUri
+            && (connection.WebhookAttemptAt is not { } attemptAt || now - attemptAt >= MonobankSchedule.WebhookRetryInterval))
+        {
+            return (SyncStep.Webhook, null);
+        }
+
+        var historyStart = HistoryStart(now);
+        var accounts = connection.Accounts.Where(a => a.IsActive && a.IncludeInStats).ToList();
+        foreach (var account in accounts.Where(a => !a.BackfillDone && a.BackfilledFrom <= historyStart))
+        {
+            account.BackfillDone = true;
+        }
+
+        if (accounts.FirstOrDefault(a => a.GapFrom is not null && a.GapTo is not null) is { } withGap)
+        {
+            return (SyncStep.Gap, withGap);
+        }
+        if (accounts.FirstOrDefault(a => a.SyncedUntil is null) is { } neverSynced)
+        {
+            return (SyncStep.Forward, neverSynced);
+        }
+
+        var pollInterval = IsWebhookActive(connection) ? MonobankSchedule.WebhookPollInterval : Options.PollInterval;
+        var behind = accounts
+            .Where(a => a.SyncedUntil <= now - pollInterval
+                        || (connection.RefreshRequestedAt is { } refresh && a.SyncedUntil < refresh))
+            .OrderBy(a => a.SyncedUntil)
+            .FirstOrDefault();
+        if (behind is not null)
+        {
+            return (SyncStep.Forward, behind);
+        }
+
+        var backfill = accounts
+            .Where(a => !a.BackfillDone && a.BackfilledFrom is not null)
+            .OrderByDescending(a => a.BackfilledFrom)
+            .FirstOrDefault();
+        return backfill is null ? (SyncStep.None, null) : (SyncStep.Backfill, backfill);
+    }
+
+    private async Task ReadClientInfoAsync(MonobankConnection connection, string token, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var info = await client.GetClientInfoAsync(token, cancellationToken);
+        MonobankAccountMapper.Apply(connection, info, now);
+
+        // Monobank turns the webhook off after failed deliveries; then it has to be set again.
+        if (Options.WebhooksEnabled && !MonobankWebhooks.IsOurUrl(Options.PublicBaseUrl!, info.WebHookUrl))
+        {
+            connection.WebhookBaseUrl = null;
+        }
+    }
+
+    private async Task RegisterWebhookAsync(MonobankConnection connection, string token, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var baseUrl = Options.PublicBaseUrl!;
+        var secret = MonobankWebhooks.NewSecret();
+        connection.WebhookSecretHash = MonobankWebhooks.HashSecret(secret);
+        connection.WebhookBaseUrl = null;
+        connection.WebhookAttemptAt = now;
+        // Monobank checks the URL with a GET request before it answers, so the secret must be saved first.
+        await db.SaveChangesAsync(cancellationToken);
+
+        await client.SetWebhookAsync(token, MonobankWebhooks.Url(baseUrl, secret), cancellationToken);
+        connection.WebhookBaseUrl = baseUrl.AbsoluteUri;
+    }
+
+    private async Task FetchForwardAsync(BankAccount account, string token, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        DateTimeOffset from, to;
+        if (account.SyncedUntil is { } syncedUntil)
+        {
+            from = syncedUntil - MonobankSchedule.ForwardOverlap;
+            // After a long pause, catch up one window at a time.
+            to = Min(now, from + MonobankClient.MaxStatementWindow);
+        }
+        else
+        {
+            from = now - MonobankClient.MaxStatementWindow;
+            to = now;
+        }
+
+        var items = await client.GetStatementAsync(token, account.ExternalId, from, to, cancellationToken);
+        await importer.ImportAsync(account, items, cancellationToken);
+
+        var cutAt = CutShortAt(items, to);
+        if (account.SyncedUntil is null)
+        {
+            // The first window: what it missed is older history, which the backfill loads anyway.
+            account.BackfilledFrom = cutAt ?? from;
+            account.BackfillDone = account.BackfilledFrom <= HistoryStart(now);
+        }
+        else if (cutAt is { } gapTo)
+        {
+            account.GapFrom = from;
+            account.GapTo = gapTo;
+        }
+        account.SyncedUntil = to;
+    }
+
+    private async Task FetchGapAsync(BankAccount account, string token, CancellationToken cancellationToken)
+    {
+        var from = account.GapFrom!.Value;
+        var to = account.GapTo!.Value;
+        var items = await client.GetStatementAsync(token, account.ExternalId, from, to, cancellationToken);
+        await importer.ImportAsync(account, items, cancellationToken);
+
+        if (CutShortAt(items, to) is { } gapTo && gapTo > from)
+        {
+            account.GapTo = gapTo;
+        }
+        else
+        {
+            account.GapFrom = null;
+            account.GapTo = null;
+        }
+    }
+
+    private async Task FetchBackfillAsync(BankAccount account, string token, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var historyStart = HistoryStart(now);
+        var to = account.BackfilledFrom!.Value;
+        var from = Max(historyStart, to - MonobankClient.MaxStatementWindow);
+
+        var items = await client.GetStatementAsync(token, account.ExternalId, from, to, cancellationToken);
+        await importer.ImportAsync(account, items, cancellationToken);
+
+        if (CutShortAt(items, to) is { } cutAt)
+        {
+            account.BackfilledFrom = cutAt;
+        }
+        else
+        {
+            account.BackfilledFrom = from;
+            account.BackfillDone = from <= historyStart;
+        }
+    }
+
+    private async Task<string?> ImportWebhookEventAsync(MonobankWebhookEvent webhookEvent, CancellationToken cancellationToken)
+    {
+        MonobankWebhookPayload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<MonobankWebhookPayload>(webhookEvent.Payload, JsonSerializerOptions.Web);
+        }
+        catch (JsonException)
+        {
+            return "Не вдалося розібрати подію.";
+        }
+        if (payload is not { Type: MonobankWebhookPayload.StatementItemType, Data: { Account: { } accountId, StatementItem: { } item } })
+        {
+            return "Подія не містить операції.";
+        }
+
+        var account = await db.BankAccounts
+            .SingleOrDefaultAsync(a => a.UserId == webhookEvent.UserId && a.ExternalId == accountId, cancellationToken);
+        if (account is not { IsActive: true, IncludeInStats: true })
+        {
+            return "Рахунок не синхронізується.";
+        }
+
+        await importer.ImportAsync(account, [item], cancellationToken);
+        return null;
+    }
+
+    private bool IsWebhookActive(MonobankConnection connection) =>
+        Options.WebhooksEnabled && connection.WebhookBaseUrl == Options.PublicBaseUrl!.AbsoluteUri;
+
+    private DateTimeOffset HistoryStart(DateTimeOffset now) => now.AddMonths(-Options.HistoryMonths);
+
+    /// <summary>
+    /// When a window came back full, the time up to which it still has to be requested again
+    /// (its oldest operation); <c>null</c> when the window is complete.
+    /// </summary>
+    private static DateTimeOffset? CutShortAt(IReadOnlyList<MonobankStatementItem> items, DateTimeOffset to)
+    {
+        if (items.Count < MonobankClient.MaxStatementItems)
+        {
+            return null;
+        }
+        var oldest = DateTimeOffset.FromUnixTimeSeconds(items.Min(i => i.Time));
+        // Always move on, even if a whole window of operations shares one second.
+        return oldest < to ? oldest : to - TimeSpan.FromSeconds(1);
+    }
+
+    private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
+
+    private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
+}

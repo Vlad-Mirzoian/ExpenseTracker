@@ -1,24 +1,75 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using ExpenseTracker.Data.Model;
 using ExpenseTracker.Web.Identity;
+using ExpenseTracker.Web.Services.Monobank;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ExpenseTracker.Web.Pages.Account;
 
 /// <summary>
-/// Login and password change. Both update the security stamp, which signs out the user's other
-/// sessions; the current one is refreshed.
+/// Monobank (counted accounts, token) and the account itself (login, password). Login and
+/// password changes update the security stamp, which signs out the user's other sessions; the
+/// current one is refreshed.
 /// </summary>
-public sealed class SettingsModel(UserManager<AppUser> userManager, SignInManager<AppUser> signInManager) : PageModel
+public sealed class SettingsModel(
+    UserManager<AppUser> userManager,
+    SignInManager<AppUser> signInManager,
+    MonobankConnectionService monobank) : PageModel
 {
     public ChangeLoginInput ChangeLogin { get; set; } = new();
 
     public ChangePasswordInput ChangePassword { get; set; } = new();
 
-    public void OnGet()
+    public ChangeTokenInput ChangeToken { get; set; } = new();
+
+    public MonobankSettings? Monobank { get; private set; }
+
+    public IActionResult OnGet() => Page();
+
+    /// <summary>Loads the Monobank section whenever the page itself is shown.</summary>
+    public override async Task OnPageHandlerExecutionAsync(PageHandlerExecutingContext context, PageHandlerExecutionDelegate next)
     {
+        var executed = await next();
+        if (executed.Result is PageResult && executed.Exception is null)
+        {
+            Monobank = await monobank.GetSettingsAsync(User.GetUserId(), HttpContext.RequestAborted);
+        }
+    }
+
+    public async Task<IActionResult> OnPostSaveAccountsAsync(List<Guid>? includedAccountIds, CancellationToken cancellationToken)
+    {
+        var result = await monobank.SetAccountsInStatsAsync(User.GetUserId(), includedAccountIds ?? [], cancellationToken);
+        if (result.Succeeded)
+        {
+            TempData["Success"] = "Рахунки збережено.";
+        }
+        else
+        {
+            TempData["Error"] = result.Error;
+        }
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostChangeTokenAsync(ChangeTokenInput changeToken, CancellationToken cancellationToken)
+    {
+        ChangeToken = changeToken;
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
+        var result = await monobank.ReplaceTokenAsync(User.GetUserId(), changeToken.NewToken.Trim(), cancellationToken);
+        if (!result.Succeeded)
+        {
+            ModelState.AddModelError("ChangeToken.NewToken", result.Error!);
+            return Page();
+        }
+
+        TempData["Success"] = "Токен збережено. Синхронізацію з Monobank відновлено.";
+        return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostChangeLoginAsync(ChangeLoginInput changeLogin)
@@ -103,6 +154,14 @@ public sealed class SettingsModel(UserManager<AppUser> userManager, SignInManage
         {
             ModelState.AddModelError(field, error.Description);
         }
+    }
+
+    public sealed class ChangeTokenInput
+    {
+        [Display(Name = "Новий токен Monobank")]
+        [Required(ErrorMessage = "Вкажіть токен Monobank.")]
+        [StringLength(100, MinimumLength = 10, ErrorMessage = "Токен має бути від {2} до {1} символів.")]
+        public string NewToken { get; set; } = string.Empty;
     }
 
     public sealed class ChangeLoginInput

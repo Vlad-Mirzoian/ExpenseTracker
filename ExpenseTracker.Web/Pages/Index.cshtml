@@ -8,12 +8,7 @@
     <partial name="_Sidebar" />
     <main class="min-w-0 flex-1 p-6">
         <partial name="_Flash" />
-        @if (Model.SyncFailed)
-        {
-            <div role="alert" data-sync-warning class="mb-4 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-yellow-800">
-                Не вдалося отримати нові транзакції з Monobank. Показано збережені дані.
-            </div>
-        }
+        <partial name="_SyncStatus" />
         @if (Model.CategoryView is not null)
         {
             <partial name="_CategoryTransactions" />
