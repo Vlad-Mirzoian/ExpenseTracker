@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>dd5ea4a2-9157-4f7e-8748-6f1c9d42392d</UserSecretsId>
   </PropertyGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\ExpenseTracker.API\ExpenseTracker.API.csproj" />
