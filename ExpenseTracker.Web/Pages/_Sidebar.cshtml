@@ -1,10 +1,13 @@
-﻿@model IndexModel
+﻿@model SidebarState
+@* Links keep the period in view: a category opens its operations of the same period. *@
 @{
     const string ItemClass = "block w-full rounded-md px-4 py-2 text-left text-gray-700 transition hover:bg-gray-200";
 
     string Selected(bool selected) => selected ? $"{ItemClass} bg-gray-100 ring-2 ring-blue-500" : ItemClass;
 
-    var overviewSelected = Model.GroupId is null && Model.CategoryId is null;
+    var period = Model.Period.RouteValues;
+    var overviewSelected = Model.Section == Section.Overview;
+    var transactionsSelected = Model.Section == Section.Transactions && Model.GroupId is null && Model.CategoryId is null;
 }
 <aside id="sidebar" class="fixed inset-y-0 right-0 z-10 w-64 shrink-0 translate-x-full overflow-y-auto bg-white pt-16 shadow-lg transition-transform md:static md:translate-x-0 md:pt-0">
     <div class="space-y-6 p-6">
@@ -14,7 +17,8 @@
         </div>
 
         <nav aria-label="Розділи" class="space-y-1">
-            <a asp-page="/Index" class="@Selected(overviewSelected)" aria-current="@(overviewSelected ? "page" : null)">Огляд</a>
+            <a asp-page="/Index" asp-all-route-data="period.With()" class="@Selected(overviewSelected)" aria-current="@(overviewSelected ? "page" : null)">Огляд</a>
+            <a asp-page="/Transactions" asp-all-route-data="period.With()" class="@Selected(transactionsSelected)" aria-current="@(transactionsSelected ? "page" : null)">Операції</a>
             <a asp-page="/Rules" class="@ItemClass">Правила категорій</a>
         </nav>
 
@@ -24,8 +28,9 @@
                 @foreach (var group in Model.Groups)
                 {
                     var selected = group.Id == Model.GroupId;
+                    var groupRoute = period.With(("groupId", group.Id.ToString()));
                     <li class="flex items-center gap-2">
-                        <a asp-page="/Index" asp-route-groupId="@group.Id" class="@Selected(selected) flex-1" aria-current="@(selected ? "page" : null)">@group.Name</a>
+                        <a asp-page="/Transactions" asp-all-route-data="groupRoute" class="@Selected(selected) flex-1" aria-current="@(selected ? "page" : null)">@group.Name</a>
                         <button type="button" class="text-blue-600 hover:text-blue-700" aria-label="Редагувати групу @group.Name"
                                 data-action="edit-group" data-group-id="@group.Id" data-group-name="@group.Name"
                                 data-category-ids="@string.Join(',', group.CategoryIds)" data-keywords="@string.Join('\n', group.Keywords)">
@@ -55,8 +60,9 @@
                 @foreach (var category in BuiltInCategories.All)
                 {
                     var selected = category.Id == Model.CategoryId;
+                    var categoryRoute = period.With(("categoryId", category.Id.ToString()));
                     <li>
-                        <a asp-page="/Index" asp-route-categoryId="@category.Id" class="@Selected(selected)" aria-current="@(selected ? "page" : null)">@category.Name</a>
+                        <a asp-page="/Transactions" asp-all-route-data="categoryRoute" class="@Selected(selected)" aria-current="@(selected ? "page" : null)">@category.Name</a>
                     </li>
                 }
             </ul>

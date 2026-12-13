@@ -1,4 +1,4 @@
-/* Source of wwwroot/css/site.css: run `npm run build` (or `npm run watch`) in ExpenseTracker.Web
+﻿/* Source of wwwroot/css/site.css: run `npm run build` (or `npm run watch`) in ExpenseTracker.Web
    after changing classes in Razor pages or scripts. */
 @import "tailwindcss" source(none);
 
@@ -28,6 +28,26 @@
     --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Chart colours (checked with the dataviz palette validator against white): spending is blue and
+   income orange on every chart; a track is a lighter step of the same hue. Static, so that
+   wwwroot/js/charts.js can read them even where no class uses them. */
+@theme static {
+    --color-expense: #257de0;
+    --color-expense-track: #cce3fd;
+    --color-income: #f47230;
+    --color-income-track: #fde0d0;
+    --color-chart-grid: #e7e7e7;
+    --color-chart-axis: #c2c2c2;
+    --color-chart-ink: #666666;
+}
+
+/* Bar lengths in whole percent, set by class: the CSP forbids style attributes. */
+@utility bar-w-* {
+    width: calc(--value(integer) * 1%);
+}
+
+@source inline("bar-w-{0..100}");
+
 @layer base {
     /* Tailwind resets every margin; a modal dialog needs its automatic margins to be centred. */
     dialog {
@@ -44,14 +64,6 @@
     }
 }
 
-@layer components {
-    .chart-container {
-        position: relative;
-        width: min(525px, 100%);
-        height: 350px;
-        margin: 0 auto;
-    }
-}
 
 /* htmx shows these while a request is running; its own inline styles are off (CSP). */
 .htmx-indicator {
@@ -62,4 +74,9 @@
 .htmx-request .htmx-indicator,
 .htmx-request.htmx-indicator {
     opacity: 1;
+}
+
+/* Results being fetched again keep their place, dimmed, instead of flashing. */
+#transaction-results.htmx-request {
+    opacity: 0.6;
 }

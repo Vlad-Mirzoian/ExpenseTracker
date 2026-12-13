@@ -1,5 +1,4 @@
-﻿using System.Linq.Expressions;
-using ExpenseTracker.Data;
+﻿using ExpenseTracker.Data;
 using ExpenseTracker.Data.Model;
 using ExpenseTracker.Web.Services.Categorization;
 using ExpenseTracker.Web.Services.Groups;
@@ -7,20 +6,71 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Web.Services.Transactions;
 
-/// <param name="Id">The category or the group.</param>
-public sealed record TotalItem(Guid Id, string Name, decimal Total, double Percentage);
+/// <param name="Amount">The spending (or the income) of the category in the period, refunds taken off.</param>
+public sealed record CategoryTotal(BuiltInCategory Category, decimal Amount, decimal Refunds);
 
-public sealed record LabeledAmount(string Label, decimal Amount);
+public sealed record GroupTotal(GroupItem Group, Totals Totals);
 
-/// <param name="ExpensesByCategory">Categories add up to the total; groups may overlap.</param>
+/// <param name="Key">The normalized description shared by the merchant's operations.</param>
+/// <param name="Name">One of the descriptions as the bank gives them.</param>
+/// <param name="Amount">Spent, refunds taken off.</param>
+public sealed record MerchantTotal(string Key, string Name, decimal Amount, int Count);
+
+/// <param name="Month">The first day of the month.</param>
+public sealed record MonthTotal(DateOnly Month, Totals Totals);
+
+/// <param name="Previous">The period to compare with; <c>null</c> when the period has no first day.</param>
+/// <param name="FirstDay">The day of the oldest counted operation, whatever the period.</param>
+/// <param name="Expenses">Categories add up to the total; groups may overlap.</param>
+/// <param name="Merchants">The merchants with the most spending.</param>
+/// <param name="Months">Up to 12 months up to the end of the period, from the first month with data.</param>
 public sealed record Overview(
-    DateTimeOffset From,
-    decimal TotalExpenses,
-    decimal TotalIncome,
-    IReadOnlyList<TotalItem> ExpensesByCategory,
-    IReadOnlyList<TotalItem> IncomeByCategory,
-    IReadOnlyList<TotalItem> ExpensesByGroup,
-    IReadOnlyList<TotalItem> IncomeByGroup);
+    Period Period,
+    Period? Previous,
+    DateOnly? FirstDay,
+    Totals Totals,
+    Totals? PreviousTotals,
+    IReadOnlyList<CategoryTotal> Expenses,
+    IReadOnlyList<CategoryTotal> Income,
+    IReadOnlyList<GroupTotal> Groups,
+    IReadOnlyList<MerchantTotal> Merchants,
+    IReadOnlyList<MonthTotal> Months)
+{
+    public bool IsEmpty => Expenses.Count == 0 && Income.Count == 0;
+}
+
+/// <summary>The direction of the money in an operation, whatever its category.</summary>
+public enum MoneyDirection
+{
+    All,
+    Out,
+    In,
+}
+
+public enum TransactionSort
+{
+    Newest,
+    Oldest,
+    Largest,
+}
+
+/// <summary>Which operations to list. Every filter is optional except the period.</summary>
+/// <param name="Search">Text in the description or the counterparty, in any case and with any punctuation.</param>
+/// <param name="MinAmount">The smallest amount, money in or out alike.</param>
+/// <param name="WithBreakdown">Also count the top merchants and the months, as for a category or group.</param>
+public sealed record TransactionQuery(
+    Period Period,
+    string? Search = null,
+    Guid? CategoryId = null,
+    GroupItem? Group = null,
+    Guid? AccountId = null,
+    MoneyDirection Direction = MoneyDirection.All,
+    decimal? MinAmount = null,
+    decimal? MaxAmount = null,
+    TransactionSort Sort = TransactionSort.Newest,
+    int PageNumber = 1,
+    int PageSize = 25,
+    bool WithBreakdown = false);
 
 public sealed record TransactionItem(
     Guid Id,
@@ -30,17 +80,20 @@ public sealed record TransactionItem(
     Guid CategoryId,
     bool IsManuallyCategorized,
     Guid? CategoryRuleId,
-    string SearchText);
+    string SearchText,
+    string AccountTitle);
 
-/// <param name="ExpensesByMerchant">Grouped by the normalized description, so «АТБ» and «атб» are one slice.</param>
+/// <param name="Totals">Of all the operations found, not only the page.</param>
+/// <param name="Merchants">Only with <see cref="TransactionQuery.WithBreakdown"/>.</param>
+/// <param name="Months">Only with <see cref="TransactionQuery.WithBreakdown"/>: the 12 months up to the end of the period.</param>
 public sealed record TransactionPage(
-    DateTimeOffset From,
     IReadOnlyList<TransactionItem> Items,
     int PageNumber,
     int PageSize,
     int TotalCount,
-    IReadOnlyList<LabeledAmount> ExpensesByMerchant,
-    IReadOnlyList<LabeledAmount> IncomeByMerchant)
+    Totals Totals,
+    IReadOnlyList<MerchantTotal> Merchants,
+    IReadOnlyList<MonthTotal> Months)
 {
     public int PageCount => Math.Max(1, (TotalCount + PageSize - 1) / PageSize);
 
@@ -49,102 +102,107 @@ public sealed record TransactionPage(
     public bool HasNext => PageNumber < PageCount;
 }
 
+public sealed record AccountOption(Guid Id, string Title);
+
 /// <summary>
 /// Reads and recategorizes the user's transactions. Only accounts counted in the statistics are
 /// read (see BankAccount.IncludeInStats), without the transfers between them. Totals are computed
-/// by the database.
+/// by the database and counted by <see cref="Ledger"/>.
 /// </summary>
-public sealed class TransactionService(AppDbContext db, CategorizationService categorization, TimeProvider time)
+public sealed class TransactionService(AppDbContext db, CategorizationService categorization)
 {
-    public const int PeriodMonths = 12;
+    public const int TrendMonths = 12;
 
-    /// <summary>
-    /// Pie charts by description show at most this many slices; the rest is summed up.
-    /// </summary>
-    public const int ChartSlices = 10;
+    public const int MerchantCount = 10;
 
     public const string NotFoundMessage = "Транзакцію не знайдено.";
 
     public async Task<Overview> GetOverviewAsync(
-        Guid userId, IReadOnlyList<GroupItem> groups, CancellationToken cancellationToken = default)
+        Guid userId, Period period, IReadOnlyList<GroupItem> groups, CancellationToken cancellationToken = default)
     {
-        var from = PeriodStart();
-        var counted = Counted(userId).Where(t => t.Date >= from);
-        var totals = await counted
-            .GroupBy(t => new { t.CategoryId, IsExpense = t.Amount < 0 })
-            .Select(g => new { g.Key.CategoryId, g.Key.IsExpense, Total = g.Sum(t => t.Amount) })
-            .ToListAsync(cancellationToken);
-        var totalExpenses = -totals.Where(x => x.IsExpense).Sum(x => x.Total);
-        var totalIncome = totals.Where(x => !x.IsExpense).Sum(x => x.Total);
+        var counted = Counted(userId);
+        var firstDay = await FirstDayAsync(counted, cancellationToken);
+        var current = Within(counted, period);
 
-        List<TotalItem> ByCategory(bool expenses, decimal grandTotal) => totals
-            .Where(x => x.IsExpense == expenses && x.Total != 0)
-            .Select(x => Item(x.CategoryId, BuiltInCategories.Find(x.CategoryId)?.Name ?? "?", Math.Abs(x.Total), grandTotal))
-            .OrderByDescending(x => x.Total)
+        // A group takes categories and keywords: with keywords, the sums are read by description
+        // too, and each group adds up the rows it matches.
+        var rows = groups.Any(g => g.Keywords.Count > 0)
+            ? await current
+                .GroupBy(t => new { t.CategoryId, t.SearchText, MoneyIn = t.Amount > 0 })
+                .Select(g => new Row(g.Key.CategoryId, g.Key.SearchText, g.Key.MoneyIn, g.Sum(t => t.Amount)))
+                .ToListAsync(cancellationToken)
+            : await RowsAsync(current, cancellationToken);
+        var byCategory = ByCategory(rows);
+
+        var previous = period.Previous();
+        Totals? previousTotals = previous is null
+            ? null
+            : Totals.Sum(ByCategory(await RowsAsync(Within(counted, previous), cancellationToken)).Values);
+
+        List<CategoryTotal> List(Func<Totals, bool> include, Func<Totals, decimal> amount) => byCategory
+            .Where(pair => include(pair.Value) && BuiltInCategories.Find(pair.Key) is not null)
+            .Select(pair => new CategoryTotal(BuiltInCategories.Find(pair.Key)!, amount(pair.Value), pair.Value.Refunds))
+            .OrderByDescending(c => c.Amount)
+            .ThenBy(c => c.Category.Name, StringComparer.Ordinal)
             .ToList();
 
-        // A group may take operations of several categories and keywords: one query per group.
-        var groupExpenses = new List<TotalItem>();
-        var groupIncome = new List<TotalItem>();
-        foreach (var group in groups)
-        {
-            var groupTotals = await counted
-                .Where(group.Filter())
-                .GroupBy(t => t.Amount < 0)
-                .Select(g => new { IsExpense = g.Key, Total = g.Sum(t => t.Amount) })
-                .ToListAsync(cancellationToken);
-            foreach (var x in groupTotals.Where(x => x.Total != 0))
-            {
-                (x.IsExpense ? groupExpenses : groupIncome)
-                    .Add(Item(group.Id, group.Name, Math.Abs(x.Total), x.IsExpense ? totalExpenses : totalIncome));
-            }
-        }
+        var groupTotals = groups
+            .Select(g => new GroupTotal(g, Totals.Sum(rows
+                .Where(r => g.Matches(r.CategoryId, r.SearchText))
+                .Select(r => Ledger.Count(r.CategoryId, r.MoneyIn, r.Sum)))))
+            .ToList();
 
+        var spending = Ledger.SpendingCategoryIds;
         return new Overview(
-            from,
-            totalExpenses,
-            totalIncome,
-            ByCategory(true, totalExpenses),
-            ByCategory(false, totalIncome),
-            [.. groupExpenses.OrderByDescending(x => x.Total)],
-            [.. groupIncome.OrderByDescending(x => x.Total)]);
+            period,
+            previous,
+            firstDay,
+            Totals.Sum(byCategory.Values),
+            previousTotals,
+            List(t => t.Expenses != 0 || t.Refunds != 0, t => t.Expenses),
+            List(t => t.Income != 0, t => t.Income),
+            groupTotals,
+            await MerchantsAsync(current.Where(t => spending.Contains(t.CategoryId)), cancellationToken),
+            await MonthsAsync(counted, period.To, firstDay, cancellationToken));
     }
 
-    /// <summary>A page of the operations that match <paramref name="filter"/>, newest first, with charts.</summary>
-    public async Task<TransactionPage> GetPageAsync(
-        Guid userId, Expression<Func<Transaction, bool>> filter, int pageNumber, int pageSize,
-        CancellationToken cancellationToken = default)
+    /// <summary>A page of the operations that match <paramref name="query"/>, with their totals.</summary>
+    public async Task<TransactionPage> GetPageAsync(Guid userId, TransactionQuery query, CancellationToken cancellationToken = default)
     {
-        var from = PeriodStart();
-        var query = Counted(userId).Where(t => t.Date >= from).Where(filter);
+        var counted = Counted(userId);
+        var filtered = Filter(counted, query);
+        var found = Within(filtered, query.Period);
 
-        var totalCount = await query.CountAsync(cancellationToken);
-        var pageCount = Math.Max(1, (totalCount + pageSize - 1) / pageSize);
-        pageNumber = Math.Clamp(pageNumber, 1, pageCount);
+        var totalCount = await found.CountAsync(cancellationToken);
+        var pageCount = Math.Max(1, (totalCount + query.PageSize - 1) / query.PageSize);
+        var pageNumber = Math.Clamp(query.PageNumber, 1, pageCount);
 
-        var items = await query
-            .OrderByDescending(t => t.Date)
-            .ThenByDescending(t => t.Id)
-            .Skip((pageNumber - 1) * pageSize)
-            .Take(pageSize)
+        var items = await Sort(found, query.Sort)
+            .Skip((pageNumber - 1) * query.PageSize)
+            .Take(query.PageSize)
             .Select(t => new TransactionItem(
-                t.Id, t.Description, t.Amount, t.Date, t.CategoryId, t.IsManuallyCategorized, t.CategoryRuleId, t.SearchText))
+                t.Id, t.Description, t.Amount, t.Date, t.CategoryId, t.IsManuallyCategorized, t.CategoryRuleId, t.SearchText, t.Account.Title))
             .ToListAsync(cancellationToken);
+        var totals = Totals.Sum(ByCategory(await RowsAsync(found, cancellationToken)).Values);
 
-        var byMerchant = await query
-            .GroupBy(t => new { t.MerchantKey, IsExpense = t.Amount < 0 })
-            .Select(g => new { Label = g.Max(t => t.Description)!, g.Key.IsExpense, Total = g.Sum(t => t.Amount) })
-            .ToListAsync(cancellationToken);
-
-        return new TransactionPage(
-            from,
-            items,
-            pageNumber,
-            pageSize,
-            totalCount,
-            TopSlices(byMerchant.Where(x => x.IsExpense).Select(x => new LabeledAmount(x.Label, -x.Total))),
-            TopSlices(byMerchant.Where(x => !x.IsExpense).Select(x => new LabeledAmount(x.Label, x.Total))));
+        IReadOnlyList<MerchantTotal> merchants = [];
+        IReadOnlyList<MonthTotal> months = [];
+        if (query.WithBreakdown && totalCount > 0)
+        {
+            merchants = await MerchantsAsync(found, cancellationToken);
+            months = await MonthsAsync(filtered, query.Period.To, await FirstDayAsync(counted, cancellationToken), cancellationToken);
+        }
+        return new TransactionPage(items, pageNumber, query.PageSize, totalCount, totals, merchants, months);
     }
+
+    /// <summary>The accounts counted in the statistics, for the account filter.</summary>
+    public async Task<IReadOnlyList<AccountOption>> CountedAccountsAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        await db.BankAccounts
+            .Where(a => a.UserId == userId && a.IncludeInStats)
+            .OrderBy(a => a.Kind)
+            .ThenBy(a => a.Title)
+            .Select(a => new AccountOption(a.Id, a.Title))
+            .ToListAsync(cancellationToken);
 
     /// <summary>
     /// Moves a transaction to another category and marks it as categorized by hand: rules no longer change it.
@@ -201,25 +259,131 @@ public sealed class TransactionService(AppDbContext db, CategorizationService ca
                                                                 && a.Iban != null
                                                                 && a.Iban == t.CounterIban));
 
-    private DateTimeOffset PeriodStart() => time.GetUtcNow().AddMonths(-PeriodMonths);
-
-    private static TotalItem Item(Guid id, string name, decimal total, decimal grandTotal) =>
-        new(id, name, total, grandTotal == 0 ? 0 : (double)(total / grandTotal * 100));
-
-    private static List<LabeledAmount> TopSlices(IEnumerable<LabeledAmount> amounts)
+    private static IQueryable<Transaction> Within(IQueryable<Transaction> query, Period period)
     {
-        var sorted = amounts
-            .Where(a => a.Amount != 0)
-            .Select(a => a with { Label = string.IsNullOrWhiteSpace(a.Label) ? "Без опису" : a.Label })
-            .OrderByDescending(a => a.Amount)
-            .ToList();
-        if (sorted.Count <= ChartSlices)
+        var end = period.End;
+        query = query.Where(t => t.Date < end);
+        return period.Start is { } start ? query.Where(t => t.Date >= start) : query;
+    }
+
+    /// <summary>Every filter of <paramref name="query"/> but the period.</summary>
+    private static IQueryable<Transaction> Filter(IQueryable<Transaction> transactions, TransactionQuery query)
+    {
+        var search = MerchantText.Normalize(query.Search ?? string.Empty);
+        if (search.Length > 0)
         {
-            return sorted;
+            transactions = transactions.Where(t => t.SearchText.Contains(search));
+        }
+        if (query.CategoryId is { } categoryId)
+        {
+            transactions = transactions.Where(t => t.CategoryId == categoryId);
+        }
+        if (query.Group is { } group)
+        {
+            transactions = transactions.Where(group.Filter());
+        }
+        if (query.AccountId is { } accountId)
+        {
+            transactions = transactions.Where(t => t.AccountId == accountId);
+        }
+        transactions = query.Direction switch
+        {
+            MoneyDirection.Out => transactions.Where(t => t.Amount < 0),
+            MoneyDirection.In => transactions.Where(t => t.Amount > 0),
+            _ => transactions,
+        };
+        if (query.MinAmount is { } min)
+        {
+            transactions = transactions.Where(t => t.Amount >= min || t.Amount <= -min);
+        }
+        if (query.MaxAmount is { } max)
+        {
+            transactions = transactions.Where(t => t.Amount <= max && t.Amount >= -max);
+        }
+        return transactions;
+    }
+
+    private static IQueryable<Transaction> Sort(IQueryable<Transaction> transactions, TransactionSort sort) => sort switch
+    {
+        TransactionSort.Oldest => transactions.OrderBy(t => t.Date).ThenBy(t => t.Id),
+        TransactionSort.Largest => transactions.OrderByDescending(t => Math.Abs(t.Amount)).ThenByDescending(t => t.Date).ThenByDescending(t => t.Id),
+        _ => transactions.OrderByDescending(t => t.Date).ThenByDescending(t => t.Id),
+    };
+
+    private static async Task<DateOnly?> FirstDayAsync(IQueryable<Transaction> counted, CancellationToken cancellationToken) =>
+        await counted.MinAsync(t => (DateTimeOffset?)t.Date, cancellationToken) is { } first ? Kyiv.DateOf(first) : null;
+
+    private static Task<List<Row>> RowsAsync(IQueryable<Transaction> transactions, CancellationToken cancellationToken) =>
+        transactions
+            .GroupBy(t => new { t.CategoryId, MoneyIn = t.Amount > 0 })
+            .Select(g => new Row(g.Key.CategoryId, string.Empty, g.Key.MoneyIn, g.Sum(t => t.Amount)))
+            .ToListAsync(cancellationToken);
+
+    private static Dictionary<Guid, Totals> ByCategory(IEnumerable<Row> rows) => rows
+        .GroupBy(r => r.CategoryId)
+        .ToDictionary(g => g.Key, g => Totals.Sum(g.Select(r => Ledger.Count(r.CategoryId, r.MoneyIn, r.Sum))));
+
+    /// <summary>
+    /// The merchants (operations with one normalized description) with the most spending: money out,
+    /// minus money back in spending categories. Income categories are left out.
+    /// </summary>
+    private static async Task<IReadOnlyList<MerchantTotal>> MerchantsAsync(IQueryable<Transaction> transactions, CancellationToken cancellationToken)
+    {
+        var spending = Ledger.SpendingCategoryIds;
+        var income = Ledger.IncomeCategoryIds;
+        var merchants = await transactions
+            .Where(t => !income.Contains(t.CategoryId) && (t.Amount < 0 || spending.Contains(t.CategoryId)))
+            .GroupBy(t => t.MerchantKey)
+            .Select(g => new { g.Key, Name = g.Max(t => t.Description), Amount = -g.Sum(t => t.Amount), Count = g.Count() })
+            .Where(m => m.Amount > 0)
+            .OrderByDescending(m => m.Amount)
+            .ThenBy(m => m.Key)
+            .Take(MerchantCount)
+            .ToListAsync(cancellationToken);
+        return merchants
+            .Select(m => new MerchantTotal(m.Key, string.IsNullOrWhiteSpace(m.Name) ? "Без опису" : m.Name, m.Amount, m.Count))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Totals by Kyiv month: up to <see cref="TrendMonths"/> months ending with the month of
+    /// <paramref name="lastDay"/>, none before the month of the oldest operation.
+    /// </summary>
+    private static async Task<IReadOnlyList<MonthTotal>> MonthsAsync(
+        IQueryable<Transaction> transactions, DateOnly lastDay, DateOnly? firstDay, CancellationToken cancellationToken)
+    {
+        if (firstDay is not { } oldest)
+        {
+            return [];
+        }
+        var last = new DateOnly(lastDay.Year, lastDay.Month, 1);
+        var first = new DateOnly(oldest.Year, oldest.Month, 1) is var firstWithData && firstWithData > last.AddMonths(1 - TrendMonths)
+            ? firstWithData
+            : last.AddMonths(1 - TrendMonths);
+        if (first > last)
+        {
+            return [];
         }
 
-        var top = sorted.Take(ChartSlices - 1).ToList();
-        top.Add(new LabeledAmount("Решта", sorted.Skip(ChartSlices - 1).Sum(a => a.Amount)));
-        return top;
+        var start = Kyiv.StartOf(first);
+        var end = Kyiv.StartOf(last.AddMonths(1));
+        var rows = await transactions
+            .Where(t => t.Date >= start && t.Date < end)
+            // In SQL: "Date" AT TIME ZONE 'Europe/Kyiv'.
+            .Select(t => new { Local = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(t.Date.UtcDateTime, Kyiv.DatabaseTimeZone), t.CategoryId, t.Amount })
+            .GroupBy(t => new { t.Local.Year, t.Local.Month, t.CategoryId, MoneyIn = t.Amount > 0 })
+            .Select(g => new { g.Key.Year, g.Key.Month, g.Key.CategoryId, g.Key.MoneyIn, Sum = g.Sum(t => t.Amount) })
+            .ToListAsync(cancellationToken);
+
+        var byMonth = rows.ToLookup(r => new DateOnly(r.Year, r.Month, 1), r => Ledger.Count(r.CategoryId, r.MoneyIn, r.Sum));
+        var months = new List<MonthTotal>();
+        for (var month = first; month <= last; month = month.AddMonths(1))
+        {
+            months.Add(new MonthTotal(month, Totals.Sum(byMonth[month])));
+        }
+        return months;
     }
+
+    /// <summary>The sum of the operations of one category with one sign (and one description, for groups).</summary>
+    private readonly record struct Row(Guid CategoryId, string SearchText, bool MoneyIn, decimal Sum);
 }

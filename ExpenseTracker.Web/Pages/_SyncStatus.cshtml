@@ -36,7 +36,7 @@
             }
             else if (!status.TokenInvalid)
             {
-                <form method="post" asp-page-handler="Refresh" asp-route-categoryId="@Model.CategoryId" asp-route-pageNumber="@Model.PageNumberRoute">
+                <form method="post" asp-page="/Index" asp-page-handler="Refresh" asp-all-route-data="Model.Period.RouteValues.With()">
                     <button type="submit" class="rounded-md border border-gray-300 bg-white px-3 py-1 text-gray-700 transition hover:bg-gray-50">Оновити зараз</button>
                 </form>
             }

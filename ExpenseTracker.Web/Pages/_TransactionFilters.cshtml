@@ -1,0 +1,112 @@
+﻿@model TransactionsModel
+@using System.Globalization
+@* The filters, as a GET form: without JavaScript it reloads the page; with htmx it updates only
+   the results and the address, as the user types or picks. *@
+@{
+    const string Field = "mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-blue-500";
+    const string Label = "block text-sm text-gray-600";
+    var period = Model.Period;
+    var isPreset = Period.Presets.Any(p => p.Key == period.Key);
+    string? Amount(decimal? value) => value?.ToString(CultureInfo.InvariantCulture);
+}
+<form id="transaction-filters" method="get" asp-page="/Transactions" role="search" aria-label="Фільтри операцій"
+      hx-get="@Url.Page("/Transactions")" hx-target="#transaction-results" hx-push-url="true"
+      hx-trigger="submit, change, input delay:400ms" hx-sync="this:replace" hx-indicator="#transaction-results"
+      class="mb-6 rounded-lg bg-white p-4 shadow-sm">
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label class="@Label sm:col-span-2">
+            Пошук
+            <input type="search" name="q" value="@Model.Search" class="@Field" placeholder="Опис або отримувач, наприклад «сільпо»" maxlength="100" />
+        </label>
+        <label class="@Label">
+            Період
+            <select name="period" class="@Field" data-period-select>
+                @foreach (var (key, name) in Period.Presets)
+                {
+                    <option value="@key" selected="@(key == period.Key)">@name</option>
+                }
+                @if (period.Month is { } month && !isPreset)
+                {
+                    <option value="@period.Key" selected>@Display.MonthName(month)</option>
+                }
+                <option value="@Period.Custom" selected="@(period.Key == Period.Custom)">Свої дати</option>
+            </select>
+        </label>
+        <div class="grid grid-cols-2 gap-2">
+            <label class="@Label">
+                З
+                <input type="date" name="from" value="@(period.Key == Period.Custom && period.From is { } from ? Period.Iso(from) : null)" class="@Field" data-period-date />
+            </label>
+            <label class="@Label">
+                По
+                <input type="date" name="to" value="@(period.Key == Period.Custom ? Period.Iso(period.To) : null)" class="@Field" data-period-date />
+            </label>
+        </div>
+        <label class="@Label">
+            Категорія
+            <select name="categoryId" class="@Field">
+                <option value="">Усі категорії</option>
+                @foreach (var category in BuiltInCategories.All)
+                {
+                    <option value="@category.Id" selected="@(category.Id == Model.CategoryId)">@category.Name</option>
+                }
+            </select>
+        </label>
+        @if (Model.Groups.Count > 0)
+        {
+            <label class="@Label">
+                Група
+                <select name="groupId" class="@Field">
+                    <option value="">Усі групи</option>
+                    @foreach (var group in Model.Groups)
+                    {
+                        <option value="@group.Id" selected="@(group.Id == Model.GroupId)">@group.Name</option>
+                    }
+                </select>
+            </label>
+        }
+        @if (Model.Accounts.Count > 1)
+        {
+            <label class="@Label">
+                Рахунок
+                <select name="accountId" class="@Field">
+                    <option value="">Усі рахунки</option>
+                    @foreach (var account in Model.Accounts)
+                    {
+                        <option value="@account.Id" selected="@(account.Id == Model.AccountId)">@account.Title</option>
+                    }
+                </select>
+            </label>
+        }
+        <label class="@Label">
+            Рух коштів
+            <select name="direction" class="@Field">
+                <option value="">Списання й зарахування</option>
+                <option value="out" selected="@(Model.Direction == MoneyDirection.Out)">Лише списання</option>
+                <option value="in" selected="@(Model.Direction == MoneyDirection.In)">Лише зарахування</option>
+            </select>
+        </label>
+        <div class="grid grid-cols-2 gap-2">
+            <label class="@Label">
+                Сума від, грн
+                <input type="number" name="minAmount" value="@Amount(Model.MinAmount)" min="0" step="0.01" inputmode="decimal" class="@Field" />
+            </label>
+            <label class="@Label">
+                до
+                <input type="number" name="maxAmount" value="@Amount(Model.MaxAmount)" min="0" step="0.01" inputmode="decimal" class="@Field" />
+            </label>
+        </div>
+        <label class="@Label">
+            Порядок
+            <select name="sort" class="@Field">
+                <option value="">Спочатку нові</option>
+                <option value="oldest" selected="@(Model.Sort == TransactionSort.Oldest)">Спочатку старі</option>
+                <option value="largest" selected="@(Model.Sort == TransactionSort.Largest)">Спочатку більші суми</option>
+            </select>
+        </label>
+    </div>
+    <div class="mt-4 flex flex-wrap items-center gap-3">
+        <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Показати</button>
+        <a asp-page="/Transactions" asp-all-route-data="period.RouteValues.With()" class="text-sm text-blue-700 hover:underline">Скинути фільтри</a>
+    </div>
+</form>

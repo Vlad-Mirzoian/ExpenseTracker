@@ -19,6 +19,15 @@ public sealed class PageClient(HttpClient http)
         return await ReadAsync(response);
     }
 
+    /// <summary>Gets as htmx does, e.g. after a filter changes: the app answers with a part of the page.</summary>
+    public async Task<PageResult> GetAsHtmxAsync(string url)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Add("HX-Request", "true");
+        using var response = await http.SendAsync(request);
+        return await ReadAsync(response);
+    }
+
     /// <summary>Posts a form. Load a page with a form first: its token is sent along.</summary>
     public async Task<PageResult> PostAsync(string url, params (string Name, string Value)[] fields)
     {
@@ -60,13 +69,14 @@ public sealed class PageClient(HttpClient http)
         {
             antiforgeryToken = token;
         }
-        return new PageResult(response.StatusCode, response.Headers.Location, document);
+        return new PageResult(response.StatusCode, response.Headers.Location, document, [.. response.Headers.Vary]);
     }
 }
 
-public sealed record PageResult(HttpStatusCode Status, Uri? Location, IHtmlDocument Document)
+/// <param name="Vary">The request headers the answer depends on.</param>
+public sealed record PageResult(HttpStatusCode Status, Uri? Location, IHtmlDocument Document, IReadOnlyList<string> Vary)
 {
-    /// <summary>The redirect target as a path with query, e.g. <c>/?categoryId=...</c>.</summary>
+    /// <summary>The redirect target as a path with query, e.g. <c>/Transactions?period=all&amp;categoryId=...</c>.</summary>
     public string? RedirectPath => Location switch
     {
         null => null,

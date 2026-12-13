@@ -1,4 +1,5 @@
-// Page behaviour: the mobile sidebar, the group dialogs and selects that submit on change.
+// Page behaviour: the mobile sidebar, the group dialogs, selects that submit on change and the
+// period fields of the operation filters.
 (() => {
     'use strict';
 
@@ -8,6 +9,11 @@
             return;
         }
         dialog.querySelector('form')?.reset();
+        // Come back to the page as it is now: htmx may have changed its address since it loaded.
+        const returnUrl = dialog.querySelector('[name="returnUrl"]');
+        if (returnUrl) {
+            returnUrl.value = window.location.pathname + window.location.search;
+        }
         fill?.(dialog);
         dialog.showModal();
     }
@@ -56,5 +62,36 @@
     document.addEventListener('change', (event) => {
         const select = event.target.closest('select[data-autosubmit]');
         select?.form?.requestSubmit();
+    });
+
+    // Typed dates mean «own dates», and a preset clears them. Captured, so that the form is
+    // consistent before htmx reads it.
+    function syncPeriod(event) {
+        const field = event.target;
+        const form = field.form;
+        if (!form) {
+            return;
+        }
+        if (field.matches('[data-period-date]')) {
+            form.querySelector('[data-period-select]').value = 'custom';
+        } else if (field.matches('[data-period-select]') && field.value !== 'custom') {
+            form.querySelectorAll('[data-period-date]').forEach((input) => {
+                input.value = '';
+            });
+        }
+    }
+
+    document.addEventListener('input', syncPeriod, true);
+    document.addEventListener('change', syncPeriod, true);
+
+    // Filters left empty stay out of the address that htmx requests and shows.
+    document.addEventListener('htmx:configRequest', (event) => {
+        if (event.detail.verb !== 'get') {
+            return;
+        }
+        const parameters = event.detail.parameters;
+        [...parameters.keys()]
+            .filter((key) => parameters.getAll(key).every((value) => value === ''))
+            .forEach((key) => parameters.delete(key));
     });
 })();

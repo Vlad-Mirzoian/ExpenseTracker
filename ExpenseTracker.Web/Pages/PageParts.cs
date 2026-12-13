@@ -1,0 +1,97 @@
+﻿using ExpenseTracker.Web.Services.Groups;
+using ExpenseTracker.Web.Services.Transactions;
+using Microsoft.AspNetCore.Routing;
+
+namespace ExpenseTracker.Web.Pages;
+
+public enum Section
+{
+    Overview,
+    Transactions,
+}
+
+/// <summary>What the sidebar lists and which item is selected. Its links keep the period.</summary>
+public sealed record SidebarState(
+    IReadOnlyList<GroupItem> Groups, Period Period, Section Section, Guid? CategoryId = null, Guid? GroupId = null);
+
+public static class RouteValues
+{
+    /// <summary>A copy of <paramref name="values"/> with <paramref name="extra"/> set; an empty value removes the key.</summary>
+    public static Dictionary<string, string> With(this IReadOnlyDictionary<string, string> values, params (string Key, string? Value)[] extra)
+    {
+        var copy = new Dictionary<string, string>(values);
+        foreach (var (key, value) in extra)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                copy.Remove(key);
+            }
+            else
+            {
+                copy[key] = value;
+            }
+        }
+        return copy;
+    }
+
+    /// <summary>For redirects.</summary>
+    public static RouteValueDictionary ToRouteValueDictionary(this IReadOnlyDictionary<string, string> values)
+    {
+        var route = new RouteValueDictionary();
+        foreach (var (key, value) in values)
+        {
+            route[key] = value;
+        }
+        return route;
+    }
+}
+
+/// <summary>The colour of a chart: spending and income keep theirs on every chart.</summary>
+public enum Tone
+{
+    Expense,
+    Income,
+}
+
+/// <param name="Href">Where the row leads, e.g. the operations of the category.</param>
+/// <param name="Note">A second line under the bar, e.g. the refunds.</param>
+public sealed record RankedRow(string Name, decimal Amount, string? Href = null, string? Note = null);
+
+/// <summary>
+/// Rows ranked by amount, each with a bar. Bars are as long as the amount is against the largest
+/// row, or with <paramref name="AgainstWhole"/> against <paramref name="Whole"/>, on a track,
+/// for parts that may overlap (groups). The share of <paramref name="Whole"/> is written next to the amount.
+/// </summary>
+public sealed record RankedList(IReadOnlyList<RankedRow> Rows, Tone Tone, decimal Whole, bool AgainstWhole = false)
+{
+    /// <summary>The bar length in whole percent, for the <c>bar-w-*</c> classes (see Styles/app.css).</summary>
+    public int BarPercent(RankedRow row)
+    {
+        var scale = AgainstWhole ? Whole : Rows.Max(r => r.Amount);
+        if (row.Amount <= 0 || scale <= 0)
+        {
+            return 0;
+        }
+        // A nonzero amount always shows at least a sliver.
+        return (int)Math.Clamp(Math.Round(row.Amount / scale * 100), 1, 100);
+    }
+}
+
+/// <summary>Spending and income by month, as a column chart with a table.</summary>
+/// <param name="Id">Unique on the page: the id of the chart's data.</param>
+/// <param name="Urls">For each month, the page to open when it is clicked.</param>
+public sealed record TrendChart(string Id, IReadOnlyList<MonthTotal> Months, IReadOnlyList<string> Urls)
+{
+    /// <summary>The data for wwwroot/js/charts.js.</summary>
+    public object Data => new
+    {
+        // The year under the first month and under every January.
+        labels = Months.Select((m, i) => i == 0 || m.Month.Month == 1
+            ? new[] { Display.ShortMonthName(m.Month), m.Month.Year.ToString(System.Globalization.CultureInfo.InvariantCulture) }
+            : [Display.ShortMonthName(m.Month)]),
+        titles = Months.Select(m => Display.MonthName(m.Month)),
+        expenses = Months.Select(m => m.Totals.Expenses),
+        income = Months.Select(m => m.Totals.Income),
+        urls = Urls,
+    };
+}

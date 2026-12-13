@@ -1,0 +1,45 @@
+﻿@model IndexModel
+@* The period of the overview: the months around it, the presets and the user's own dates. One row above everything it scopes. *@
+@{
+    var period = Model.Period;
+    var previousMonth = period.MonthAway(-1, Model.Today);
+    var nextMonth = period.MonthAway(1, Model.Today) is { } next && next.From <= Model.Today ? next : null;
+    const string Pill = "rounded-full px-3 py-1 text-sm transition";
+    const string Arrow = "rounded-md px-2 py-1 text-gray-700 hover:bg-gray-200";
+}
+<div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3" data-period="@period.Key">
+    <div class="flex items-center gap-1">
+        @if (previousMonth is not null)
+        {
+            <a asp-page="/Index" asp-all-route-data="previousMonth.RouteValues.With()" class="@Arrow" aria-label="Попередній місяць: @Display.PeriodTitle(previousMonth)">‹</a>
+        }
+        <p class="px-1 text-lg font-semibold" data-period-title>@Display.PeriodTitle(period)</p>
+        @if (nextMonth is not null)
+        {
+            <a asp-page="/Index" asp-all-route-data="nextMonth.RouteValues.With()" class="@Arrow" aria-label="Наступний місяць: @Display.PeriodTitle(nextMonth)">›</a>
+        }
+    </div>
+    <nav aria-label="Період" class="flex flex-wrap gap-1">
+        @foreach (var (key, name) in Period.Presets)
+        {
+            var selected = key == period.Key;
+            <a asp-page="/Index" asp-route-period="@key" aria-current="@(selected ? "page" : null)"
+               class="@Pill @(selected ? "bg-gray-900 text-white" : "bg-white text-gray-700 hover:bg-gray-200")">@name</a>
+        }
+    </nav>
+    <details class="relative" open="@(period.Key == Period.Custom)">
+        <summary class="@Pill cursor-pointer bg-white text-gray-700 hover:bg-gray-200 @(period.Key == Period.Custom ? "ring-2 ring-gray-900" : null)">Свої дати</summary>
+        <form method="get" asp-page="/Index" class="mt-2 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="period" value="@Period.Custom" />
+            <label class="text-sm text-gray-600">
+                З
+                <input type="date" name="from" value="@(period.Key == Period.Custom && period.From is { } from ? Period.Iso(from) : null)" class="ml-1 rounded-md border border-gray-300 px-2 py-1" />
+            </label>
+            <label class="text-sm text-gray-600">
+                по
+                <input type="date" name="to" value="@(period.Key == Period.Custom ? Period.Iso(period.To) : null)" class="ml-1 rounded-md border border-gray-300 px-2 py-1" />
+            </label>
+            <button type="submit" class="rounded-md bg-blue-600 px-3 py-1 text-white transition hover:bg-blue-700">Показати</button>
+        </form>
+    </details>
+</div>

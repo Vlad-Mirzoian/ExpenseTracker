@@ -1,0 +1,229 @@
+﻿using System.Globalization;
+using ExpenseTracker.Data;
+using ExpenseTracker.Web.Identity;
+using ExpenseTracker.Web.Services;
+using ExpenseTracker.Web.Services.Groups;
+using ExpenseTracker.Web.Services.Rules;
+using ExpenseTracker.Web.Services.Transactions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+
+namespace ExpenseTracker.Web.Pages;
+
+/// <summary>
+/// The operations, filtered by the query string, so that a filtered list can be bookmarked and
+/// shared. With htmx the filters update only the results; without JavaScript the form reloads the
+/// page. A category or a group in the filters also shows where its money went and its months.
+/// POST handlers change an operation and come back to the same list (Post/Redirect/Get).
+/// </summary>
+public sealed class TransactionsModel(
+    GroupService groupService,
+    RuleService ruleService,
+    TransactionService transactionService,
+    TimeProvider time) : PageModel
+{
+    public const int PageSize = 25;
+
+    private const string SuggestionKey = "RuleSuggestion";
+
+    private Period? period;
+
+    /// <summary>A preset, a month such as <c>2026-11</c>, or <c>custom</c> with <see cref="From"/> and <see cref="To"/>. All by default.</summary>
+    [BindProperty(SupportsGet = true, Name = "period")]
+    public string? PeriodKey { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public DateOnly? From { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public DateOnly? To { get; set; }
+
+    /// <summary>Text in the description or the counterparty.</summary>
+    [BindProperty(SupportsGet = true, Name = "q")]
+    public string? Search { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public Guid? CategoryId { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public Guid? GroupId { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public Guid? AccountId { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public MoneyDirection? Direction { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public decimal? MinAmount { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public decimal? MaxAmount { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public TransactionSort? Sort { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public int PageNumber { get; set; } = 1;
+
+    public DateOnly Today => Kyiv.Today(time);
+
+    public Period Period => period ??= Period.Parse(PeriodKey, From, To, Today, Period.AllTime);
+
+    public IReadOnlyList<GroupItem> Groups { get; private set; } = [];
+
+    /// <summary>The accounts counted in the statistics: the only ones listed here.</summary>
+    public IReadOnlyList<AccountOption> Accounts { get; private set; } = [];
+
+    public BuiltInCategory? Category { get; private set; }
+
+    public GroupItem? Group { get; private set; }
+
+    public TransactionPage Transactions { get; private set; } = null!;
+
+    /// <summary>After a category was changed by hand: an offer to do the same for similar operations.</summary>
+    public RuleSuggestion? Suggestion { get; private set; }
+
+    public SidebarState Sidebar { get; private set; } = null!;
+
+    /// <summary>The months of the category or group in view.</summary>
+    public TrendChart? Trend { get; private set; }
+
+    public string Heading => Group?.Name ?? Category?.Name ?? (HasFilters ? "Знайдені операції" : "Усі операції");
+
+    /// <summary>Any filter but the period is set.</summary>
+    public bool HasFilters => FilterValues().Count > 0;
+
+    public static string CategoryName(Guid id) => BuiltInCategories.Find(id)?.Name ?? "?";
+
+    public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+        Groups = await groupService.ListAsync(userId, cancellationToken);
+        Accounts = await transactionService.CountedAccountsAsync(userId, cancellationToken);
+
+        if (GroupId is { } groupId && (Group = Groups.FirstOrDefault(g => g.Id == groupId)) is null)
+        {
+            return NotFound();
+        }
+        if (CategoryId is { } categoryId && (Category = BuiltInCategories.Find(categoryId)) is null)
+        {
+            return NotFound();
+        }
+        if (AccountId is { } accountId && Accounts.All(a => a.Id != accountId))
+        {
+            AccountId = null;
+        }
+        NormalizeAmounts();
+
+        Transactions = await transactionService.GetPageAsync(userId, new TransactionQuery(
+            Period,
+            Search,
+            CategoryId,
+            Group,
+            AccountId,
+            Direction ?? MoneyDirection.All,
+            MinAmount,
+            MaxAmount,
+            Sort ?? TransactionSort.Newest,
+            PageNumber,
+            PageSize,
+            WithBreakdown: Category is not null || Group is not null), cancellationToken);
+        PageNumber = Transactions.PageNumber;
+
+        if (Transactions.Months.Count > 0)
+        {
+            Trend = new TrendChart("trend", Transactions.Months, Transactions.Months
+                .Select(m => Url.Page("/Transactions", Period.ForMonth(m.Month.Year, m.Month.Month, Today).RouteValues.With([.. FilterValues()]))!)
+                .ToList());
+        }
+        Sidebar = new SidebarState(Groups, Period, Section.Transactions, CategoryId, GroupId);
+
+        // TempData keeps a Guid as a Guid.
+        if (TempData[SuggestionKey] is Guid transactionId)
+        {
+            Suggestion = await ruleService.SuggestAsync(userId, transactionId, cancellationToken);
+        }
+
+        // The same address gives the whole page or, to htmx, only the results.
+        Response.Headers.Vary = "HX-Request";
+        return Request.IsHtmx() ? Partial("_TransactionResults", this) : Page();
+    }
+
+    public async Task<IActionResult> OnPostChangeTransactionCategoryAsync(
+        Guid transactionId, Guid newCategoryId, CancellationToken cancellationToken)
+    {
+        var result = await transactionService.ChangeCategoryAsync(User.GetUserId(), transactionId, newCategoryId, cancellationToken);
+        if (result.Succeeded)
+        {
+            TempData[SuggestionKey] = transactionId;
+        }
+        return BackToList(result, "Категорію транзакції змінено.");
+    }
+
+    public async Task<IActionResult> OnPostResetTransactionCategoryAsync(Guid transactionId, CancellationToken cancellationToken)
+    {
+        var result = await transactionService.ResetCategoryAsync(User.GetUserId(), transactionId, cancellationToken);
+        return BackToList(result, "Категорію визначено автоматично.");
+    }
+
+    public async Task<IActionResult> OnPostCreateRuleFromTransactionAsync(Guid transactionId, CancellationToken cancellationToken)
+    {
+        var change = await ruleService.CreateFromTransactionAsync(User.GetUserId(), transactionId, cancellationToken);
+        return BackToList(change.Result, $"Правило збережено. Оновлено операцій: {change.Recategorized}.");
+    }
+
+    /// <summary>The query that shows this list again, on page <paramref name="pageNumber"/>.</summary>
+    public Dictionary<string, string> RouteValues(int? pageNumber = null)
+    {
+        var values = Period.RouteValues.With([.. FilterValues()]);
+        if (pageNumber > 1)
+        {
+            values["pageNumber"] = pageNumber.Value.ToString(CultureInfo.InvariantCulture);
+        }
+        return values;
+    }
+
+    /// <summary>The list with <paramref name="extra"/> filters changed, from its first page.</summary>
+    public string Link(params (string Key, string? Value)[] extra) => Url.Page("/Transactions", RouteValues().With(extra))!;
+
+    /// <summary>The filters other than the period, as query parameters.</summary>
+    private List<(string Key, string? Value)> FilterValues()
+    {
+        var values = new List<(string Key, string? Value)>
+        {
+            ("q", Search?.Trim()),
+            ("categoryId", CategoryId?.ToString()),
+            ("groupId", GroupId?.ToString()),
+            ("accountId", AccountId?.ToString()),
+            ("direction", Direction is { } direction and not MoneyDirection.All ? direction.ToString().ToLowerInvariant() : null),
+            ("minAmount", MinAmount?.ToString(CultureInfo.InvariantCulture)),
+            ("maxAmount", MaxAmount?.ToString(CultureInfo.InvariantCulture)),
+            ("sort", Sort is { } sort and not TransactionSort.Newest ? sort.ToString().ToLowerInvariant() : null),
+        };
+        return values.Where(v => !string.IsNullOrEmpty(v.Value)).ToList();
+    }
+
+    private void NormalizeAmounts()
+    {
+        MinAmount = MinAmount is { } min ? Math.Abs(min) : null;
+        MaxAmount = MaxAmount is { } max ? Math.Abs(max) : null;
+        if (MinAmount > MaxAmount)
+        {
+            (MinAmount, MaxAmount) = (MaxAmount, MinAmount);
+        }
+    }
+
+    private RedirectToPageResult BackToList(OperationResult result, string successMessage)
+    {
+        if (result.Succeeded)
+        {
+            TempData["Success"] = successMessage;
+        }
+        else
+        {
+            TempData["Error"] = result.Error;
+        }
+        return RedirectToPage(RouteValues(PageNumber).ToRouteValueDictionary());
+    }
+}

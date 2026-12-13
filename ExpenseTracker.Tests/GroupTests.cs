@@ -20,7 +20,7 @@ public sealed class GroupTests(AppFixture fixture) : AppTestBase(fixture), IClas
             NewTransaction(user.Id, Transfers, -300m, "Переказ", counterName: "Uklon Driver"),
             NewTransaction(user.Id, Other, -10m, "Інша покупка"));
 
-        var result = await user.Client.PostAsync("/?handler=CreateGroup",
+        var result = await user.Client.PostAsync("/Groups?handler=Create",
             ("name", "Їжа й таксі"), ("categoryIds", Cafes.ToString()), ("keywords", "  Uklon \r\n uklon,АТБ"));
 
         Assert.Equal("/", result.RedirectPath);
@@ -30,7 +30,7 @@ public sealed class GroupTests(AppFixture fixture) : AppTestBase(fixture), IClas
         Assert.Equal(["uklon", "атб"], saved.Keywords);
         Assert.Equal([Cafes], saved.Categories.Select(c => c.CategoryId));
 
-        var page = await user.Client.GetAsync($"/?groupId={groupId}");
+        var page = await user.Client.GetAsync($"/Transactions?groupId={groupId}");
         Assert.Equal(new[] { "Переказ", "UKLON *Trip", "АТБ", "Lavazza" }.Order(StringComparer.Ordinal), Descriptions(page).Order(StringComparer.Ordinal));
     }
 
@@ -49,7 +49,7 @@ public sealed class GroupTests(AppFixture fixture) : AppTestBase(fixture), IClas
             fields.Add(("categoryIds", categoryId));
         }
 
-        var result = await user.Client.PostAsync("/?handler=CreateGroup", [.. fields]);
+        var result = await user.Client.PostAsync("/Groups?handler=Create", [.. fields]);
 
         Assert.Equal(error, (await user.Client.FollowAsync(result)).ErrorMessage);
         Assert.False(await App.WithDbAsync(db => db.Groups.AnyAsync(g => g.UserId == user.Id)));
@@ -61,7 +61,7 @@ public sealed class GroupTests(AppFixture fixture) : AppTestBase(fixture), IClas
         var user = await SignUpAsync();
         var keywords = string.Join('\n', Enumerable.Range(1, Group.MaxKeywords + 1).Select(i => $"слово{i}"));
 
-        var result = await user.Client.PostAsync("/?handler=CreateGroup", ("name", "Багато"), ("keywords", keywords));
+        var result = await user.Client.PostAsync("/Groups?handler=Create", ("name", "Багато"), ("keywords", keywords));
 
         Assert.Equal("Ключових слів може бути щонайбільше 20.", (await user.Client.FollowAsync(result)).ErrorMessage);
     }
@@ -71,10 +71,10 @@ public sealed class GroupTests(AppFixture fixture) : AppTestBase(fixture), IClas
     {
         var user = await SignUpAsync();
         var other = await SignUpAsync();
-        await user.Client.PostAsync("/?handler=CreateGroup", ("name", "Кава"), ("categoryIds", Cafes.ToString()));
+        await user.Client.PostAsync("/Groups?handler=Create", ("name", "Кава"), ("categoryIds", Cafes.ToString()));
 
-        var duplicate = await user.Client.PostAsync("/?handler=CreateGroup", ("name", "  КАВА "), ("categoryIds", Cafes.ToString()));
-        var otherUser = await other.Client.PostAsync("/?handler=CreateGroup", ("name", "Кава"), ("categoryIds", Cafes.ToString()));
+        var duplicate = await user.Client.PostAsync("/Groups?handler=Create", ("name", "  КАВА "), ("categoryIds", Cafes.ToString()));
+        var otherUser = await other.Client.PostAsync("/Groups?handler=Create", ("name", "Кава"), ("categoryIds", Cafes.ToString()));
 
         Assert.Equal("Група з такою назвою вже існує.", (await user.Client.FollowAsync(duplicate)).ErrorMessage);
         Assert.Equal("Групу створено.", (await other.Client.FollowAsync(otherUser)).SuccessMessage);
@@ -84,13 +84,14 @@ public sealed class GroupTests(AppFixture fixture) : AppTestBase(fixture), IClas
     public async Task Editing_replaces_the_name_categories_and_keywords()
     {
         var user = await SignUpAsync();
-        await user.Client.PostAsync("/?handler=CreateGroup", ("name", "Кава"), ("categoryIds", Cafes.ToString()), ("keywords", "lavazza"));
+        await user.Client.PostAsync("/Groups?handler=Create", ("name", "Кава"), ("categoryIds", Cafes.ToString()), ("keywords", "lavazza"));
         var groupId = await GroupIdAsync(user.Id, "Кава");
 
-        var result = await user.Client.PostAsync($"/?groupId={groupId}&handler=EditGroup",
-            ("editGroupId", groupId.ToString()), ("name", "Магазини"), ("categoryIds", Supermarkets.ToString()), ("keywords", "rozetka"));
+        var result = await user.Client.PostAsync("/Groups?handler=Edit",
+            ("editGroupId", groupId.ToString()), ("name", "Магазини"), ("categoryIds", Supermarkets.ToString()), ("keywords", "rozetka"),
+            ("returnUrl", $"/Transactions?period=3m&groupId={groupId}"));
 
-        Assert.Equal($"/?groupId={groupId}", result.RedirectPath);
+        Assert.Equal($"/Transactions?period=3m&groupId={groupId}", result.RedirectPath);
         var saved = await App.WithDbAsync(db => db.Groups.Include(g => g.Categories).SingleAsync(g => g.Id == groupId));
         Assert.Equal(("Магазини", "магазини"), (saved.Name, saved.NameKey));
         Assert.Equal([Supermarkets], saved.Categories.Select(c => c.CategoryId));
@@ -102,14 +103,31 @@ public sealed class GroupTests(AppFixture fixture) : AppTestBase(fixture), IClas
     {
         var user = await SignUpAsync();
         await AddTransactionsAsync(NewTransaction(user.Id, Cafes, -50m));
-        await user.Client.PostAsync("/?handler=CreateGroup", ("name", "Кава"), ("categoryIds", Cafes.ToString()));
+        await user.Client.PostAsync("/Groups?handler=Create", ("name", "Кава"), ("categoryIds", Cafes.ToString()));
         var groupId = await GroupIdAsync(user.Id, "Кава");
 
-        var result = await user.Client.PostAsync($"/?groupId={groupId}&handler=DeleteGroup", ("deleteGroupId", groupId.ToString()));
+        var result = await user.Client.PostAsync("/Groups?handler=Delete",
+            ("deleteGroupId", groupId.ToString()), ("returnUrl", $"/Transactions?groupId={groupId}&pageNumber=2"));
 
         Assert.Equal("/", result.RedirectPath);
         Assert.False(await App.WithDbAsync(db => db.Groups.AnyAsync(g => g.Id == groupId)));
         Assert.Equal(1, await App.WithDbAsync(db => db.Transactions.CountAsync(t => t.UserId == user.Id)));
+    }
+
+    [Theory]
+    [InlineData("/Transactions?period=all&q=lavazza", "/Transactions?period=all&q=lavazza")]
+    [InlineData("https://evil.example/", "/")]
+    [InlineData("//evil.example/", "/")]
+    [InlineData("/\\evil.example/", "/")]
+    [InlineData("", "/")]
+    public async Task After_a_change_you_come_back_only_to_a_page_of_the_app(string returnUrl, string expected)
+    {
+        var user = await SignUpAsync();
+        await user.Client.GetAsync("/");
+
+        var result = await user.Client.PostAsync("/Groups?handler=Create", ("name", "Кава"), ("categoryIds", Cafes.ToString()), ("returnUrl", returnUrl));
+
+        Assert.Equal(expected, result.RedirectPath);
     }
 
     [Fact]
@@ -117,17 +135,17 @@ public sealed class GroupTests(AppFixture fixture) : AppTestBase(fixture), IClas
     {
         var owner = await SignUpAsync();
         var stranger = await SignUpAsync();
-        await owner.Client.PostAsync("/?handler=CreateGroup", ("name", "Приватна"), ("categoryIds", Cafes.ToString()));
+        await owner.Client.PostAsync("/Groups?handler=Create", ("name", "Приватна"), ("categoryIds", Cafes.ToString()));
         var groupId = await GroupIdAsync(owner.Id, "Приватна");
 
-        Assert.Equal(HttpStatusCode.NotFound, (await stranger.Client.GetAsync($"/?groupId={groupId}")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.Client.GetAsync($"/Transactions?groupId={groupId}")).Status);
         Assert.DoesNotContain("Приватна", (await stranger.Client.GetAsync("/")).Text);
 
         await stranger.Client.GetAsync("/Account/Settings");
-        var edit = await stranger.Client.PostAsync("/?handler=EditGroup",
+        var edit = await stranger.Client.PostAsync("/Groups?handler=Edit",
             ("editGroupId", groupId.ToString()), ("name", "Зламано"), ("categoryIds", Cafes.ToString()));
         Assert.Equal("Групу не знайдено.", (await stranger.Client.FollowAsync(edit)).ErrorMessage);
-        var delete = await stranger.Client.PostAsync("/?handler=DeleteGroup", ("deleteGroupId", groupId.ToString()));
+        var delete = await stranger.Client.PostAsync("/Groups?handler=Delete", ("deleteGroupId", groupId.ToString()));
         Assert.Equal("Групу не знайдено.", (await stranger.Client.FollowAsync(delete)).ErrorMessage);
 
         Assert.Equal("Приватна", await App.WithDbAsync(db => db.Groups.Where(g => g.Id == groupId).Select(g => g.Name).SingleAsync()));
@@ -175,5 +193,5 @@ public sealed class GroupTests(AppFixture fixture) : AppTestBase(fixture), IClas
     }
 
     private static List<string> Descriptions(PageResult page) =>
-        page.Document.QuerySelectorAll("main li p.font-medium").Select(p => p.TextContent.Trim()).ToList();
+        page.Document.QuerySelectorAll("[data-description]").Select(p => p.TextContent.Trim()).ToList();
 }

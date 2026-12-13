@@ -33,7 +33,7 @@ public sealed class SecurityHeadersTests(AppFixture fixture) : AppTestBase(fixtu
         var pages = new[]
         {
             await user.Client.GetAsync("/"),
-            await user.Client.GetAsync($"/?categoryId={Cafes}"),
+            await user.Client.GetAsync($"/Transactions?categoryId={Cafes}"),
             await user.Client.GetAsync("/Account/Settings"),
             await anonymous.GetAsync("/Auth/Login"),
             await anonymous.GetAsync("/Auth/Register"),

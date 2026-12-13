@@ -1,63 +1,19 @@
-﻿@model IndexModel
-@* The transactions of the category or group in view, with charts by description. *@
+﻿@model TransactionsModel
+@* The operations found, a page at a time, with their category, marks and groups. *@
 @{
-    var view = Model.Transactions!;
-    var title = Model.Group?.Name ?? Model.Category!.Name;
+    var view = Model.Transactions;
+    var route = Model.RouteValues(view.PageNumber);
+    var showAccount = Model.Accounts.Count > 1;
 }
-<div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-    <h2 class="text-2xl font-bold">
-        @title
-        @if (Model.Group is not null)
-        {
-            <span class="ml-2 inline-block rounded-full bg-blue-100 px-2 py-1 align-middle text-xs font-normal text-blue-800">Група</span>
-        }
-    </h2>
-    <p class="text-sm text-gray-500">За останні @TransactionService.PeriodMonths місяців, з @Display.Date(view.From)</p>
-</div>
-@if (Model.Group is { } viewedGroup)
-{
-    <p class="mb-6 text-sm text-gray-600">
-        @if (viewedGroup.CategoryIds.Count > 0)
-        {
-            @:Категорії: @string.Join(", ", viewedGroup.CategoryIds.Select(IndexModel.CategoryName)).
-        }
-        @if (viewedGroup.Keywords.Count > 0)
-        {
-            @:Ключові слова: @string.Join(", ", viewedGroup.Keywords).
-        }
-    </p>
-}
-
-@if (view.ExpensesByMerchant.Count > 0 || view.IncomeByMerchant.Count > 0)
-{
-    <div class="mb-6 mt-4 flex flex-col flex-wrap justify-center gap-6 lg:flex-row">
-        @if (view.ExpensesByMerchant.Count > 0)
-        {
-            <section class="w-full rounded-lg bg-white p-6 shadow-md lg:w-auto">
-                <h3 class="mb-4 text-lg font-semibold">Витрати за описом</h3>
-                <div class="flex flex-wrap justify-center gap-4 md:flex-nowrap">
-                    <div class="chart-container"><canvas data-series="expenseByDescription" data-chart-type="pie"></canvas></div>
-                    <div class="chart-container"><canvas data-series="expenseByDescription" data-chart-type="bar" data-axis-label="Опис"></canvas></div>
-                </div>
-            </section>
-        }
-        @if (view.IncomeByMerchant.Count > 0)
-        {
-            <section class="w-full rounded-lg bg-white p-6 shadow-md lg:w-auto">
-                <h3 class="mb-4 text-lg font-semibold">Надходження за описом</h3>
-                <div class="flex flex-wrap justify-center gap-4 md:flex-nowrap">
-                    <div class="chart-container"><canvas data-series="incomeByDescription" data-chart-type="pie"></canvas></div>
-                    <div class="chart-container"><canvas data-series="incomeByDescription" data-chart-type="bar" data-axis-label="Опис"></canvas></div>
-                </div>
-            </section>
-        }
-    </div>
-}
-
-<h3 class="mb-4 mt-6 text-xl font-semibold">Транзакції</h3>
 @if (view.TotalCount == 0)
 {
-    <p class="text-gray-600">Транзакцій тут немає.</p>
+    <p class="rounded-lg bg-white p-6 text-gray-600 shadow-sm" data-empty>
+        Операцій не знайдено.
+        @if (Model.HasFilters || Model.Period.Key != Period.AllTime)
+        {
+            <a asp-page="/Transactions" asp-route-period="@Period.AllTime" class="text-blue-700 hover:underline">Показати всі операції</a>
+        }
+    </p>
 }
 else
 {
@@ -73,10 +29,16 @@ else
                 </div>
                 <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap justify-between gap-2">
-                        <p class="break-words font-medium">@(string.IsNullOrWhiteSpace(transaction.Description) ? "Без опису" : transaction.Description)</p>
-                        <p class="whitespace-nowrap font-semibold @(transaction.Amount < 0 ? "text-red-600" : "text-green-600")">@Display.Money(transaction.Amount)</p>
+                        <p class="break-words font-medium" data-description>@(string.IsNullOrWhiteSpace(transaction.Description) ? "Без опису" : transaction.Description)</p>
+                        <p class="whitespace-nowrap font-semibold @(transaction.Amount < 0 ? "text-red-700" : "text-green-700")">@Display.MoneyChange(transaction.Amount)</p>
                     </div>
-                    <p class="text-sm text-gray-500">@Display.DateTime(transaction.Date)</p>
+                    <p class="text-sm text-gray-500">
+                        @Display.DateTime(transaction.Date)
+                        @if (showAccount)
+                        {
+                            <span>· @transaction.AccountTitle</span>
+                        }
+                    </p>
                     @if (groups.Any())
                     {
                         <p class="mt-1 text-sm text-gray-500">
@@ -88,7 +50,7 @@ else
                         </p>
                     }
                     <div class="mt-2 flex flex-wrap items-center gap-2">
-                        <form method="post" asp-page-handler="ChangeTransactionCategory" asp-route-categoryId="@Model.CategoryId" asp-route-groupId="@Model.GroupId" asp-route-pageNumber="@Model.PageNumberRoute" class="flex flex-wrap items-center gap-2">
+                        <form method="post" asp-page="/Transactions" asp-page-handler="ChangeTransactionCategory" asp-all-route-data="route" class="flex flex-wrap items-center gap-2">
                             <input type="hidden" name="transactionId" value="@transaction.Id" />
                             <label for="category-@transaction.Id" class="sr-only">Категорія транзакції</label>
                             <select id="category-@transaction.Id" name="newCategoryId" data-autosubmit class="rounded-md border border-gray-300 px-3 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -101,7 +63,7 @@ else
                         </form>
                         @if (transaction.IsManuallyCategorized)
                         {
-                            <form method="post" asp-page-handler="ResetTransactionCategory" asp-route-categoryId="@Model.CategoryId" asp-route-groupId="@Model.GroupId" asp-route-pageNumber="@Model.PageNumberRoute" class="flex items-center gap-2">
+                            <form method="post" asp-page="/Transactions" asp-page-handler="ResetTransactionCategory" asp-all-route-data="route" class="flex items-center gap-2">
                                 <input type="hidden" name="transactionId" value="@transaction.Id" />
                                 <span class="text-xs text-gray-500" data-mark="manual">змінено вручну</span>
                                 <button type="submit" class="text-xs text-blue-600 underline hover:text-blue-700">визначити автоматично</button>
@@ -116,15 +78,22 @@ else
             </li>
         }
     </ul>
-    <nav class="mt-6 flex items-center justify-center gap-4" aria-label="Сторінки">
-        @if (view.HasPrevious)
-        {
-            <a asp-page="/Index" asp-route-categoryId="@Model.CategoryId" asp-route-groupId="@Model.GroupId" asp-route-pageNumber="@(view.PageNumber - 1)" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">← Попередня</a>
-        }
-        <span class="text-gray-600">Сторінка @view.PageNumber з @view.PageCount</span>
-        @if (view.HasNext)
-        {
-            <a asp-page="/Index" asp-route-categoryId="@Model.CategoryId" asp-route-groupId="@Model.GroupId" asp-route-pageNumber="@(view.PageNumber + 1)" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Наступна →</a>
-        }
-    </nav>
+    @if (view.PageCount > 1)
+    {
+        var previousPage = Model.RouteValues(view.PageNumber - 1);
+        var nextPage = Model.RouteValues(view.PageNumber + 1);
+        @* htmx fetches only the results; without JavaScript these are plain links. *@
+        <nav class="mt-6 flex items-center justify-center gap-4" aria-label="Сторінки"
+             hx-boost="true" hx-target="#transaction-results" hx-swap="innerHTML show:window:top">
+            @if (view.HasPrevious)
+            {
+                <a asp-page="/Transactions" asp-all-route-data="previousPage" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">← Попередня</a>
+            }
+            <span class="text-gray-600">Сторінка @view.PageNumber з @view.PageCount</span>
+            @if (view.HasNext)
+            {
+                <a asp-page="/Transactions" asp-all-route-data="nextPage" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Наступна →</a>
+            }
+        </nav>
+    }
 }

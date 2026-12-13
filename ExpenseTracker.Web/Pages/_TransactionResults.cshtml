@@ -1,0 +1,72 @@
+﻿@model TransactionsModel
+@* The results of the filters: replaced by htmx without the rest of the page. *@
+@{
+    var view = Model.Transactions;
+    var totals = view.Totals;
+}
+@if (Context.Request.IsHtmx())
+{
+    @* Read out by screen readers after the filters change. *@
+    <span hx-swap-oob="innerHTML:#results-status">Знайдено операцій: @view.TotalCount.</span>
+}
+<partial name="_RuleSuggestion" />
+<div class="mb-4">
+    <h2 class="text-xl font-semibold" data-results-title>
+        @Model.Heading
+        @if (Model.Group is not null)
+        {
+            <span class="ml-2 inline-block rounded-full bg-blue-100 px-2 py-1 align-middle text-xs font-normal text-blue-800">Група</span>
+        }
+    </h2>
+    @if (Model.Group is { } viewedGroup)
+    {
+        <p class="mt-1 text-sm text-gray-600">
+            @if (viewedGroup.CategoryIds.Count > 0)
+            {
+                @:Категорії: @string.Join(", ", viewedGroup.CategoryIds.Select(TransactionsModel.CategoryName)).
+            }
+            @if (viewedGroup.Keywords.Count > 0)
+            {
+                @:Ключові слова: @string.Join(", ", viewedGroup.Keywords).
+            }
+        </p>
+    }
+    <p class="mt-1 text-sm text-gray-600" data-summary>
+        @Display.PeriodTitle(Model.Period) · знайдено операцій: <span data-count>@view.TotalCount</span>
+        @if (totals.Expenses != 0)
+        {
+            @:· витрати <span data-total="expenses">@Display.Money(totals.Expenses)</span>
+        }
+        @if (totals.Income != 0)
+        {
+            @:· надходження <span data-total="income">@Display.Money(totals.Income)</span>
+        }
+    </p>
+</div>
+
+@if (view.Merchants.Count > 0 || Model.Trend is not null)
+{
+    <div class="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        @if (view.Merchants.Count > 0)
+        {
+            var merchants = new RankedList(
+                view.Merchants.Select(m => new RankedRow(m.Name, m.Amount, Model.Link(("q", m.Key)))).ToList(),
+                Tone.Expense,
+                totals.Expenses);
+            <section class="rounded-lg bg-white p-5 shadow-sm" data-section="merchants" aria-labelledby="merchants-title">
+                <h3 id="merchants-title" class="mb-3 text-lg font-semibold">Куди пішли гроші</h3>
+                <partial name="_Ranked" model="merchants" />
+            </section>
+        }
+        @if (Model.Trend is { } trend)
+        {
+            <section class="rounded-lg bg-white p-5 shadow-sm" data-section="months" aria-labelledby="months-title">
+                <h3 id="months-title" class="mb-1 text-lg font-semibold">За місяцями</h3>
+                <p class="mb-3 text-sm text-gray-500">До @Display.MonthNameOf(trend.Months[^1].Month) включно, з тими самими фільтрами.</p>
+                <partial name="_Trend" model="trend" />
+            </section>
+        }
+    </div>
+}
+
+<partial name="_TransactionList" />

@@ -148,6 +148,12 @@ public abstract class AppTestBase(AppFixture fixture)
         CategoryId = categoryId,
     };
 
+    /// <summary>Today in Kyiv by the app's clock.</summary>
+    protected DateOnly Today => Web.Kyiv.Today(App.Time);
+
+    /// <summary>All the operations, whenever they were made.</summary>
+    protected Web.Period AllTime() => Web.Period.Parse(Web.Period.AllTime, null, null, Today, Web.Period.AllTime);
+
     protected Task<Guid> GroupIdAsync(Guid userId, string name) =>
         App.WithDbAsync(db => db.Groups.Where(g => g.UserId == userId && g.Name == name).Select(g => g.Id).SingleAsync());
 

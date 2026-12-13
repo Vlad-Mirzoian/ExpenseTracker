@@ -1,6 +1,6 @@
-﻿@model IndexModel
-@* Dialogs for groups. wwwroot/js/app.js opens them and fills the edit/delete forms. *@
+﻿@* Dialogs for groups. wwwroot/js/app.js opens them, fills the edit/delete forms and sets the page to come back to. *@
 @{
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
     const string InputClass = "mt-1 w-full rounded-md border border-gray-300 px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500";
     const string DialogClass = "w-full max-w-md rounded-lg p-0 shadow-xl";
 
@@ -29,7 +29,8 @@
 }
 
 <dialog id="create-group-dialog" class="@DialogClass" aria-labelledby="create-group-title">
-    <form method="post" asp-page-handler="CreateGroup" asp-route-categoryId="@Model.CategoryId" asp-route-groupId="@Model.GroupId" asp-route-pageNumber="@Model.PageNumberRoute" class="p-6">
+    <form method="post" asp-page="/Groups" asp-page-handler="Create" class="p-6">
+        <input type="hidden" name="returnUrl" value="@returnUrl" />
         <div class="mb-4 flex items-center justify-between">
             <h3 id="create-group-title" class="text-lg font-semibold">Створити групу</h3>
             <button type="button" class="text-gray-600 hover:text-gray-900" aria-label="Закрити" data-action="close-dialog">&times;</button>
@@ -43,7 +44,8 @@
 </dialog>
 
 <dialog id="edit-group-dialog" class="@DialogClass" aria-labelledby="edit-group-title">
-    <form method="post" asp-page-handler="EditGroup" asp-route-categoryId="@Model.CategoryId" asp-route-groupId="@Model.GroupId" asp-route-pageNumber="@Model.PageNumberRoute" class="p-6">
+    <form method="post" asp-page="/Groups" asp-page-handler="Edit" class="p-6">
+        <input type="hidden" name="returnUrl" value="@returnUrl" />
         <div class="mb-4 flex items-center justify-between">
             <h3 id="edit-group-title" class="text-lg font-semibold">Редагувати групу</h3>
             <button type="button" class="text-gray-600 hover:text-gray-900" aria-label="Закрити" data-action="close-dialog">&times;</button>
@@ -58,7 +60,8 @@
 </dialog>
 
 <dialog id="delete-group-dialog" class="@DialogClass" aria-labelledby="delete-group-title">
-    <form method="post" asp-page-handler="DeleteGroup" asp-route-categoryId="@Model.CategoryId" asp-route-groupId="@Model.GroupId" asp-route-pageNumber="@Model.PageNumberRoute" class="p-6">
+    <form method="post" asp-page="/Groups" asp-page-handler="Delete" class="p-6">
+        <input type="hidden" name="returnUrl" value="@returnUrl" />
         <div class="mb-4 flex items-center justify-between">
             <h3 id="delete-group-title" class="text-lg font-semibold">Видалити групу</h3>
             <button type="button" class="text-gray-600 hover:text-gray-900" aria-label="Закрити" data-action="close-dialog">&times;</button>

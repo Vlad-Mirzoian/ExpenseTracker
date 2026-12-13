@@ -1,29 +1,34 @@
 ﻿@page
 @model IndexModel
 @{
-    ViewData["Title"] = Model.Group?.Name ?? Model.Category?.Name ?? "Огляд";
+    ViewData["Title"] = "Огляд";
     ViewData["HasSidebar"] = true;
+    var overview = Model.Overview;
+    var totals = overview.Totals;
 }
 <div class="flex min-h-[calc(100vh-4rem)]">
-    <partial name="_Sidebar" />
+    <partial name="_Sidebar" model="Model.Sidebar" />
     <main class="min-w-0 flex-1 p-6">
-        <partial name="_Flash" />
-        <partial name="_SyncStatus" />
-        <partial name="_RuleSuggestion" />
-        @if (Model.Transactions is not null)
-        {
-            <partial name="_TransactionList" />
-        }
-        else if (Model.Overview is not null)
-        {
+        <div class="mx-auto max-w-6xl">
+            <partial name="_Flash" />
+            <partial name="_SyncStatus" />
+
+            <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                <h1 class="text-2xl font-bold">Огляд</h1>
+                @if (overview.FirstDay is { } firstDay)
+                {
+                    <p class="text-sm text-gray-500" data-first-day>Дані з @Display.Day(firstDay)</p>
+                }
+            </div>
+            <partial name="_PeriodBar" />
+
             <partial name="_Overview" />
-        }
+        </div>
     </main>
 </div>
 <partial name="_GroupDialogs" />
 
 @section Scripts {
     <script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
-    <script type="application/json" id="chart-data">@Json.Serialize(Model.ChartData)</script>
     <script src="~/js/charts.js" asp-append-version="true"></script>
 }

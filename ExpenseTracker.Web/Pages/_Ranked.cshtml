@@ -1,0 +1,45 @@
+﻿@model RankedList
+@* Rows ranked by amount with bars (see RankedList). The amounts are text, so the list is its own table. *@
+@{
+    var fill = Model.Tone == Tone.Income ? "bg-income" : "bg-expense";
+    var track = Model.Tone == Tone.Income ? "bg-income-track" : "bg-expense-track";
+    const string RowClass = "block rounded-md px-2 py-1.5";
+}
+<ol class="space-y-1">
+    @foreach (var row in Model.Rows)
+    {
+        var share = Display.Share(row.Amount, Model.Whole);
+        <li data-ranked-row>
+            @{
+                void Content()
+                {
+                    <span class="flex items-baseline justify-between gap-3">
+                        <span class="min-w-0 truncate text-gray-900" title="@row.Name">@row.Name</span>
+                        <span class="shrink-0 text-sm tabular-nums">
+                            <span class="font-medium text-gray-900">@Display.Money(row.Amount)</span>
+                            @if (share.Length > 0)
+                            {
+                                <span class="ml-1 inline-block w-9 text-right text-gray-500">@share</span>
+                            }
+                        </span>
+                    </span>
+                    <span class="mt-1 block h-2 overflow-hidden @(Model.AgainstWhole ? $"rounded-full {track}" : null)" aria-hidden="true">
+                        <span class="block h-2 rounded-r @fill bar-w-@Model.BarPercent(row)"></span>
+                    </span>
+                    @if (row.Note is not null)
+                    {
+                        <span class="mt-0.5 block text-xs text-gray-500">@row.Note</span>
+                    }
+                }
+            }
+            @if (row.Href is not null)
+            {
+                <a href="@row.Href" class="@RowClass transition hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">@{ Content(); }</a>
+            }
+            else
+            {
+                <div class="@RowClass">@{ Content(); }</div>
+            }
+        </li>
+    }
+</ol>

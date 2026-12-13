@@ -37,7 +37,7 @@ public sealed class RuleTests(AppFixture fixture) : AppTestBase(fixture), IClass
         Assert.Equal((Cafes, rule.Id), await CategoryAsync(second.Id));
         Assert.Equal((Other, (Guid?)null), await CategoryAsync(manual.Id));
         Assert.Equal((Transfers, (Guid?)null), await CategoryAsync(unrelated.Id));
-        Assert.NotNull((await user.Client.GetAsync($"/?categoryId={Cafes}")).Document.QuerySelector("[data-mark=rule]"));
+        Assert.NotNull((await user.Client.GetAsync($"/Transactions?categoryId={Cafes}")).Document.QuerySelector("[data-mark=rule]"));
     }
 
     [Fact]
@@ -70,16 +70,16 @@ public sealed class RuleTests(AppFixture fixture) : AppTestBase(fixture), IClass
             .ToArray();
         await AddTransactionsAsync(transactions);
 
-        var change = await user.Client.PostAsync($"/?categoryId={Supermarkets}&handler=ChangeTransactionCategory",
+        var change = await user.Client.PostAsync($"/Transactions?categoryId={Supermarkets}&handler=ChangeTransactionCategory",
             ("transactionId", transactions[0].Id.ToString()), ("newCategoryId", Cafes.ToString()));
         var page = await user.Client.FollowAsync(change);
         var offer = page.Document.QuerySelector("[data-rule-suggestion]");
         Assert.NotNull(offer);
         Assert.Contains("Операцій «АТБ» в інших категоріях: 2.", offer.TextContent);
         // The offer is shown once.
-        Assert.Null((await user.Client.GetAsync($"/?categoryId={Supermarkets}")).Document.QuerySelector("[data-rule-suggestion]"));
+        Assert.Null((await user.Client.GetAsync($"/Transactions?categoryId={Supermarkets}")).Document.QuerySelector("[data-rule-suggestion]"));
 
-        var accept = await user.Client.PostAsync($"/?categoryId={Supermarkets}&handler=CreateRuleFromTransaction",
+        var accept = await user.Client.PostAsync($"/Transactions?categoryId={Supermarkets}&handler=CreateRuleFromTransaction",
             ("transactionId", transactions[0].Id.ToString()));
 
         Assert.Equal("Правило збережено. Оновлено операцій: 3.", (await user.Client.FollowAsync(accept)).SuccessMessage);
@@ -100,7 +100,7 @@ public sealed class RuleTests(AppFixture fixture) : AppTestBase(fixture), IClass
         var transaction = NewTransaction(user.Id, Supermarkets, -1m, "Унікальний магазин");
         await AddTransactionsAsync(transaction);
 
-        var change = await user.Client.PostAsync("/?handler=ChangeTransactionCategory",
+        var change = await user.Client.PostAsync("/Transactions?handler=ChangeTransactionCategory",
             ("transactionId", transaction.Id.ToString()), ("newCategoryId", Cafes.ToString()));
 
         Assert.Null((await user.Client.FollowAsync(change)).Document.QuerySelector("[data-rule-suggestion]"));
@@ -218,7 +218,7 @@ public sealed class RuleTests(AppFixture fixture) : AppTestBase(fixture), IClass
         Assert.Equal("Правило не знайдено.", (await stranger.Client.FollowAsync(change)).ErrorMessage);
         var delete = await stranger.Client.PostAsync("/Rules?handler=Delete", ("ruleId", ruleId.ToString()));
         Assert.Equal("Правило не знайдено.", (await stranger.Client.FollowAsync(delete)).ErrorMessage);
-        var fromTransaction = await stranger.Client.PostAsync("/?handler=CreateRuleFromTransaction", ("transactionId", Guid.NewGuid().ToString()));
+        var fromTransaction = await stranger.Client.PostAsync("/Transactions?handler=CreateRuleFromTransaction", ("transactionId", Guid.NewGuid().ToString()));
         Assert.Equal("Транзакцію не знайдено.", (await stranger.Client.FollowAsync(fromTransaction)).ErrorMessage);
 
         Assert.Equal(Cafes, await App.WithDbAsync(db => db.CategoryRules.Where(r => r.Id == ruleId).Select(r => r.CategoryId).SingleAsync()));

@@ -214,8 +214,8 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
         var saved = await App.WithDbAsync(db => db.Transactions.SingleAsync(t => t.UserId == user.Id));
         Assert.Equal((hold.Id, true, -100m, Supermarkets), (saved.ExternalId, saved.Hold, saved.Amount, saved.CategoryId));
 
-        await user.Client.GetAsync($"/?categoryId={Supermarkets}");
-        await user.Client.PostAsync("/?handler=ChangeTransactionCategory",
+        await user.Client.GetAsync($"/Transactions?categoryId={Supermarkets}");
+        await user.Client.PostAsync("/Transactions?handler=ChangeTransactionCategory",
             ("transactionId", saved.Id.ToString()), ("newCategoryId", Cafes.ToString()));
         user.Bank.Card.Replace(hold.Id, -95_00, "АТБ-Маркет", hold: false);
         await App.SyncForAsync(PollInterval + MonobankSchedule.TickInterval);
@@ -262,10 +262,11 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
         user.Bank.Card.AddOperation(Now, -42_00, mcc: 5814, description: "Кава");
 
         await user.Client.GetAsync("/");
-        var result = await user.Client.PostAsync("/?handler=Refresh");
+        var result = await user.Client.PostAsync("/?period=3m&handler=Refresh");
         var page = await user.Client.FollowAsync(result);
 
-        Assert.Equal("/", result.RedirectPath);
+        // Back to the overview of the same period.
+        Assert.Equal("/?period=3m", result.RedirectPath);
         Assert.StartsWith("Оновлення заплановано", page.SuccessMessage);
         Assert.NotNull(page.MonobankText("refresh-pending"));
 
@@ -381,7 +382,7 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
             App.Monobank.Override = null;
         }
 
-        var page = await user.Client.GetAsync($"/?categoryId={Cafes}");
+        var page = await user.Client.GetAsync("/");
         Assert.Equal("error", page.MonobankAlert);
         Assert.Contains("Збережена", page.Text);
 
@@ -569,7 +570,7 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
         var user = await SignUpAsync();
 
         await user.Client.GetAsync("/");
-        await user.Client.GetAsync($"/?categoryId={Cafes}");
+        await user.Client.GetAsync($"/Transactions?categoryId={Cafes}");
         await user.Client.GetAsync("/Account/Settings");
 
         // Only the token check at sign-up.
@@ -609,7 +610,7 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
 
     private async Task<(decimal Expenses, decimal Income)> TotalsAsync(TestUser user)
     {
-        var overview = await App.WithServiceAsync<TransactionService, Overview>(s => s.GetOverviewAsync(user.Id, []));
-        return (overview.TotalExpenses, overview.TotalIncome);
+        var overview = await App.WithServiceAsync<TransactionService, Overview>(s => s.GetOverviewAsync(user.Id, AllTime(), []));
+        return (overview.Totals.Expenses, overview.Totals.Income);
     }
 }
