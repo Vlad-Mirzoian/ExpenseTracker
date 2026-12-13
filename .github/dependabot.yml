@@ -23,3 +23,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  # Front-end packages; after an update run `npm run build` and commit wwwroot (CI checks it).
+  - package-ecosystem: npm
+    directory: /ExpenseTracker.Web
+    schedule:
+      interval: weekly
+    groups:
+      tailwind:
+        patterns: ["tailwindcss", "@tailwindcss/*"]

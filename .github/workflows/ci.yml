@@ -45,6 +45,32 @@ jobs:
           dotnet list package --vulnerable --include-transitive | tee vulnerable.txt
           if grep -q "has the following vulnerable packages" vulnerable.txt; then exit 1; fi
 
+  # wwwroot/css and wwwroot/lib are built by npm and committed: they must match package.json and the pages.
+  assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ExpenseTracker.Web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ExpenseTracker.Web/package-lock.json
+
+      - name: Build the front-end files
+        run: |
+          npm ci
+          npm run build
+
+      - name: Check that the committed files are up to date
+        run: |
+          git status --porcelain -- wwwroot
+          test -z "$(git status --porcelain -- wwwroot)" || { echo "Run 'npm run build' in ExpenseTracker.Web and commit wwwroot."; exit 1; }
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 20
