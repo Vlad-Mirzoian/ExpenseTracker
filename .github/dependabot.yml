@@ -1,0 +1,25 @@
+# Weekly update pull requests. Microsoft and Npgsql packages stay on the 10.x line (.NET 10 LTS):
+# their major updates come with a planned move to the next LTS, not from a bot.
+version: 2
+
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      dotnet-runtime:
+        patterns: ["Microsoft.*", "Npgsql*"]
+      tests:
+        patterns: ["xunit*", "AngleSharp", "Testcontainers*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
