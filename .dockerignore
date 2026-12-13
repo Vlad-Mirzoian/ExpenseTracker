@@ -7,3 +7,4 @@
 !ExpenseTracker.Web/
 **/bin/
 **/obj/
+**/node_modules/

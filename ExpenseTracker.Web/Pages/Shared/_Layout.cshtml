@@ -1,6 +1,10 @@
-﻿@{
+﻿@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@{
     var title = ViewData["Title"] as string;
     var signedIn = User.Identity?.IsAuthenticated == true;
+    // htmx sends the antiforgery token in a header with every request (see AddAntiforgery in Program.cs).
+    var antiforgeryToken = Antiforgery.GetAndStoreTokens(Context).RequestToken;
+    var antiforgeryHeader = $"{{\"{AntiforgerySetup.HeaderName}\":\"{antiforgeryToken}\"}}";
 }
 <!DOCTYPE html>
 <html lang="uk">
@@ -9,12 +13,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@(title is null ? "Трекер витрат" : $"{title} · Трекер витрат")</title>
     <link rel="icon" href="~/favicon.ico" />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
-    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+    @* Every file is served by the app itself: the Content-Security-Policy allows no other origin. *@
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @* No eval or inline styles (CSP), and no copies of pages with financial data in localStorage. *@
+    <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"historyCacheSize":0,"refreshOnHistoryMiss":true,"selfRequestsOnly":true}' />
+    <script src="~/lib/htmx/htmx.min.js" asp-append-version="true" defer></script>
 </head>
-<body class="bg-gray-100 text-gray-900">
+<body class="bg-gray-100 text-gray-900" hx-headers="@antiforgeryHeader">
     @if (signedIn)
     {
         <nav class="fixed inset-x-0 top-0 z-20 bg-white shadow-md">

@@ -22,7 +22,7 @@
 <partial name="_CategoryDialogs" />
 
 @section Scripts {
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.js"></script>
+    <script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
     <script type="application/json" id="chart-data">@Json.Serialize(Model.ChartData)</script>
     <script src="~/js/charts.js" asp-append-version="true"></script>
 }

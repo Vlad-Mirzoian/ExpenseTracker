@@ -30,6 +30,23 @@ public sealed class PageClient(HttpClient http)
         return await ReadAsync(response);
     }
 
+    /// <summary>
+    /// Posts as htmx does: the antiforgery token goes in the header the layout sets on
+    /// &lt;body hx-headers&gt;, not in the form.
+    /// </summary>
+    public async Task<PageResult> PostAsHtmxAsync(string url, params (string Name, string Value)[] fields)
+    {
+        var token = antiforgeryToken ?? throw new InvalidOperationException("Load a page with a form before posting.");
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new FormUrlEncodedContent(fields.Select(f => KeyValuePair.Create(f.Name, f.Value))),
+        };
+        request.Headers.Add("HX-Request", "true");
+        request.Headers.Add(Web.Security.AntiforgerySetup.HeaderName, token);
+        using var response = await http.SendAsync(request);
+        return await ReadAsync(response);
+    }
+
     /// <summary>Loads the page a redirect points to.</summary>
     public Task<PageResult> FollowAsync(PageResult redirect) =>
         GetAsync(redirect.RedirectPath ?? throw new InvalidOperationException($"Not a redirect: {redirect.Status}."));

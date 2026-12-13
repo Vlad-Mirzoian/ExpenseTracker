@@ -61,3 +61,8 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# Built by npm in ExpenseTracker.Web (see package.json); regenerate instead of editing.
+ExpenseTracker.Web/wwwroot/css/site.css linguist-generated=true
+ExpenseTracker.Web/wwwroot/lib/** linguist-generated=true
+*.woff2 binary

@@ -4,6 +4,7 @@ using System.Text.Unicode;
 using ExpenseTracker.Data;
 using ExpenseTracker.Web;
 using ExpenseTracker.Web.Identity;
+using ExpenseTracker.Web.Security;
 using ExpenseTracker.Web.Services.Categories;
 using ExpenseTracker.Web.Services.Monobank;
 using ExpenseTracker.Web.Services.Transactions;
@@ -13,6 +14,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.WebEncoders;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
 // CreateBuilder already loads appsettings.json, appsettings.{Environment}.json, user-secrets
 // (Development) and environment variables in that order. Do not add the JSON files again:
@@ -41,6 +43,7 @@ if (!string.IsNullOrWhiteSpace(keyCertificatePath))
         .UnprotectKeysWithAnyCertificate(keyCertificate);
 }
 builder.Services.AddAppIdentity();
+builder.Services.AddAntiforgery(options => options.HeaderName = AntiforgerySetup.HeaderName);
 builder.Services.AddRazorPages(options =>
 {
     options.Conventions.AuthorizeFolder("/");
@@ -84,6 +87,8 @@ if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.MigrateOn
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
+
+app.UseSecurityHeaders();
 
 if (!app.Environment.IsDevelopment())
 {
