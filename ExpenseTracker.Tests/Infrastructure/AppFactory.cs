@@ -19,12 +19,19 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     private readonly string connectionString;
     private readonly IReadOnlyDictionary<string, string?> settings;
     private readonly bool runWorker;
+    private readonly string environment;
+    private readonly bool fakeBank;
 
-    public AppFactory(string connectionString, IReadOnlyDictionary<string, string?>? settings = null, bool runWorker = false)
+    /// <param name="fakeBank">Answer Monobank requests with <see cref="Monobank"/>; off to keep the app's own handler (demo mode).</param>
+    public AppFactory(
+        string connectionString, IReadOnlyDictionary<string, string?>? settings = null, bool runWorker = false,
+        string environment = "Testing", bool fakeBank = true)
     {
         this.connectionString = connectionString;
         this.settings = settings ?? new Dictionary<string, string?>();
         this.runWorker = runWorker;
+        this.environment = environment;
+        this.fakeBank = fakeBank;
         Monobank = new FakeMonobank(Time)
         {
             // Monobank checks a webhook address with a GET request: here it reaches the test server.
@@ -92,7 +99,7 @@ public sealed class AppFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(environment);
         builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
         // appsettings.json logs at Information; keep the test output to warnings and errors.
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
@@ -103,7 +110,10 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Time);
-            services.AddHttpClient<MonobankClient>().ConfigurePrimaryHttpMessageHandler(() => Monobank);
+            if (fakeBank)
+            {
+                services.AddHttpClient<MonobankClient>().ConfigurePrimaryHttpMessageHandler(() => Monobank);
+            }
             // Check the security stamp on every request, so a test sees other sessions end at once.
             services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
             if (!runWorker)

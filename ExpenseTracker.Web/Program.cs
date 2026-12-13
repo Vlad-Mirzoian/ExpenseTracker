@@ -6,6 +6,7 @@ using ExpenseTracker.Web;
 using ExpenseTracker.Web.Identity;
 using ExpenseTracker.Web.Security;
 using ExpenseTracker.Web.Services.Categories;
+using ExpenseTracker.Web.Services.Demo;
 using ExpenseTracker.Web.Services.Monobank;
 using ExpenseTracker.Web.Services.Transactions;
 using Microsoft.AspNetCore.DataProtection;
@@ -70,6 +71,15 @@ builder.Services.AddHttpClient<MonobankClient>((services, client) =>
     client.BaseAddress = options.BaseUrl;
     client.Timeout = options.RequestTimeout;
 });
+// Development only: an offline Monobank with generated operations and a ready user (README, «Демо-режим»).
+if (builder.Configuration.GetValue<bool>(DemoMode.EnabledKey))
+{
+    if (!builder.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException(DemoMode.OnlyInDevelopmentMessage);
+    }
+    builder.Services.AddDemoMode();
+}
 builder.Services.AddSingleton<MonobankTokenProtector>();
 builder.Services.AddScoped<TransactionImporter>();
 builder.Services.AddScoped<MonobankSyncService>();

@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using ExpenseTracker.Data.Model;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,8 +15,12 @@ public class AppFixture(PostgresServer postgres) : IAsyncLifetime
 
     protected virtual bool RunWorker => false;
 
+    protected virtual string Environment => "Testing";
+
+    protected virtual bool FakeBank => true;
+
     public async ValueTask InitializeAsync() =>
-        App = new AppFactory(await postgres.CreateDatabaseAsync(), Settings, RunWorker);
+        App = new AppFactory(await postgres.CreateDatabaseAsync(), Settings, RunWorker, Environment, FakeBank);
 
     public async ValueTask DisposeAsync() => await App.DisposeAsync();
 }
@@ -28,6 +32,17 @@ public sealed class WebhookAppFixture(PostgresServer postgres) : AppFixture(post
 
     protected override IReadOnlyDictionary<string, string?> Settings =>
         new Dictionary<string, string?> { ["Monobank:PublicBaseUrl"] = PublicBaseUrl };
+}
+
+/// <summary>The demo mode: Development, the demo bank instead of the fake one, and the demo user.</summary>
+public sealed class DemoAppFixture(PostgresServer postgres) : AppFixture(postgres)
+{
+    protected override IReadOnlyDictionary<string, string?> Settings =>
+        new Dictionary<string, string?> { ["Demo:Enabled"] = "true" };
+
+    protected override string Environment => "Development";
+
+    protected override bool FakeBank => false;
 }
 
 /// <summary>The app with the real background worker running on the fake clock.</summary>

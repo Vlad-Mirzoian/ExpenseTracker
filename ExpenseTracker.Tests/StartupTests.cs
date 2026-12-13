@@ -1,4 +1,5 @@
 ﻿using ExpenseTracker.Web;
+using ExpenseTracker.Web.Services.Demo;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -18,5 +19,20 @@ public sealed class StartupTests
         var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
 
         Assert.Contains(DatabaseOptions.MissingConnectionStringMessage, error.ToString());
+    }
+
+    [Fact]
+    public void The_demo_mode_runs_only_in_Development()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=localhost;Database=unused");
+            builder.UseSetting(DemoMode.EnabledKey, "true");
+        });
+
+        var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        Assert.Contains(DemoMode.OnlyInDevelopmentMessage, error.ToString());
     }
 }
