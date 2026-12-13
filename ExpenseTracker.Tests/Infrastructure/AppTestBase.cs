@@ -1,5 +1,7 @@
 ﻿using System.Collections.Concurrent;
+using ExpenseTracker.Data;
 using ExpenseTracker.Data.Model;
+using ExpenseTracker.Web.Services.Categorization;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Tests.Infrastructure;
@@ -58,9 +60,11 @@ public abstract class AppTestBase(AppFixture fixture)
 {
     public const string Password = "Passw0rd123";
 
-    public static readonly Guid Cafes = new("c1b15d7e-0b6f-4d19-9d8c-b0c8722277d0");
-    public static readonly Guid Supermarkets = new("a25a42f4-88b3-4006-b0c3-2c7a15a358e7");
-    public static readonly Guid Income = new("86cdeb09-ae28-4a8f-9006-24ce4c44419f");
+    public static readonly Guid Cafes = BuiltInCategories.Cafes;
+    public static readonly Guid Supermarkets = BuiltInCategories.Supermarkets;
+    public static readonly Guid Income = BuiltInCategories.Income;
+    public static readonly Guid Transfers = BuiltInCategories.Transfers;
+    public static readonly Guid Other = BuiltInCategories.Other;
 
     private static readonly ConcurrentDictionary<Guid, Guid> CardByUser = new();
 
@@ -121,23 +125,34 @@ public abstract class AppTestBase(AppFixture fixture)
             await db.SaveChangesAsync();
         });
 
-    /// <summary>A transaction on the user's hryvnia card, stored directly.</summary>
-    protected Transaction NewTransaction(Guid userId, Guid categoryId, decimal amount, string description = "Покупка", TimeSpan? age = null) => new()
+    /// <summary>
+    /// A transaction on the user's hryvnia card, stored directly, with an MCC code of its category,
+    /// so that categorizing it again keeps the category unless a rule says otherwise.
+    /// </summary>
+    protected Transaction NewTransaction(
+        Guid userId, Guid categoryId, decimal amount, string description = "Покупка", TimeSpan? age = null, string? counterName = null) => new()
     {
         Id = Guid.CreateVersion7(),
         UserId = userId,
         AccountId = CardByUser[userId],
         ExternalId = Guid.NewGuid().ToString("N"),
         Description = description,
+        MerchantKey = MerchantText.Normalize(description),
+        SearchText = MerchantText.SearchText(description, counterName),
+        CounterName = counterName,
         Amount = amount,
         OperationAmount = amount,
         OperationCurrencyCode = BankAccount.Hryvnia,
         Date = App.Time.GetUtcNow() - (age ?? TimeSpan.FromDays(1)),
+        MccCode = BuiltInCategories.Find(categoryId)!.MccCodes.FirstOrDefault() is var mcc and > 0 ? mcc : null,
         CategoryId = categoryId,
     };
 
-    protected Task<Guid> CategoryIdAsync(Guid userId, string name) =>
-        App.WithDbAsync(db => db.Categories.Where(c => c.UserId == userId && c.Name == name).Select(c => c.Id).SingleAsync());
+    protected Task<Guid> GroupIdAsync(Guid userId, string name) =>
+        App.WithDbAsync(db => db.Groups.Where(g => g.UserId == userId && g.Name == name).Select(g => g.Id).SingleAsync());
+
+    protected Task<Transaction> TransactionAsync(Guid transactionId) =>
+        App.WithDbAsync(db => db.Transactions.AsNoTracking().SingleAsync(t => t.Id == transactionId));
 }
 
 /// <param name="CardId">The id of the user's hryvnia card in the app's database.</param>

@@ -1,7 +1,7 @@
 ﻿@page
 @model IndexModel
 @{
-    ViewData["Title"] = Model.CategoryView?.Category.Name ?? "Огляд";
+    ViewData["Title"] = Model.Group?.Name ?? Model.Category?.Name ?? "Огляд";
     ViewData["HasSidebar"] = true;
 }
 <div class="flex min-h-[calc(100vh-4rem)]">
@@ -9,9 +9,10 @@
     <main class="min-w-0 flex-1 p-6">
         <partial name="_Flash" />
         <partial name="_SyncStatus" />
-        @if (Model.CategoryView is not null)
+        <partial name="_RuleSuggestion" />
+        @if (Model.Transactions is not null)
         {
-            <partial name="_CategoryTransactions" />
+            <partial name="_TransactionList" />
         }
         else if (Model.Overview is not null)
         {
@@ -19,7 +20,7 @@
         }
     </main>
 </div>
-<partial name="_CategoryDialogs" />
+<partial name="_GroupDialogs" />
 
 @section Scripts {
     <script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>

@@ -17,7 +17,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<Category> Categories => Set<Category>();
 
-    public DbSet<CategoryRelationship> CategoryRelationships => Set<CategoryRelationship>();
+    public DbSet<Group> Groups => Set<Group>();
+
+    public DbSet<GroupCategory> GroupCategories => Set<GroupCategory>();
+
+    public DbSet<CategoryRule> CategoryRules => Set<CategoryRule>();
 
     public DbSet<Transaction> Transactions => Set<Transaction>();
 
@@ -79,27 +83,46 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.Entity<Category>(category =>
         {
             category.Property(c => c.Name).HasMaxLength(Category.NameMaxLength);
-            category.HasOne(c => c.User)
-                .WithMany()
-                .HasForeignKey(c => c.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
-            category.HasIndex(c => new { c.UserId, c.Name }).IsUnique();
-            category.ToTable(t => t.HasCheckConstraint(
-                "CK_Categories_BuiltInHasNoOwner", "\"IsBuiltIn\" = (\"UserId\" IS NULL)"));
             category.HasData(BuiltInCategories.Seed);
         });
 
-        builder.Entity<CategoryRelationship>(link =>
+        builder.Entity<Group>(group =>
         {
-            link.HasKey(l => new { l.CustomCategoryId, l.BaseCategoryId });
-            link.HasOne(l => l.CustomCategory)
-                .WithMany(c => c.BaseCategories)
-                .HasForeignKey(l => l.CustomCategoryId)
-                .OnDelete(DeleteBehavior.Cascade);
-            link.HasOne(l => l.BaseCategory)
+            group.Property(g => g.Name).HasMaxLength(Group.NameMaxLength);
+            group.Property(g => g.NameKey).HasMaxLength(Group.NameMaxLength);
+            group.HasOne(g => g.User)
                 .WithMany()
-                .HasForeignKey(l => l.BaseCategoryId)
+                .HasForeignKey(g => g.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            group.HasIndex(g => new { g.UserId, g.NameKey }).IsUnique();
+        });
+
+        builder.Entity<GroupCategory>(link =>
+        {
+            link.HasKey(l => new { l.GroupId, l.CategoryId });
+            link.HasOne(l => l.Group)
+                .WithMany(g => g.Categories)
+                .HasForeignKey(l => l.GroupId)
+                .OnDelete(DeleteBehavior.Cascade);
+            link.HasOne(l => l.Category)
+                .WithMany()
+                .HasForeignKey(l => l.CategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CategoryRule>(rule =>
+        {
+            rule.Property(r => r.Text).HasMaxLength(CategoryRule.TextMaxLength);
+            rule.Property(r => r.Pattern).HasMaxLength(CategoryRule.TextMaxLength);
+            rule.HasOne(r => r.User)
+                .WithMany()
+                .HasForeignKey(r => r.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            rule.HasOne(r => r.Category)
+                .WithMany()
+                .HasForeignKey(r => r.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            rule.HasIndex(r => new { r.UserId, r.Match, r.Pattern }).IsUnique();
         });
 
         builder.Entity<Transaction>(transaction =>
@@ -126,6 +149,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithMany()
                 .HasForeignKey(t => t.CategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+            // A deleted rule leaves its operations; they are categorized again right away.
+            transaction.HasOne(t => t.CategoryRule)
+                .WithMany()
+                .HasForeignKey(t => t.CategoryRuleId)
+                .OnDelete(DeleteBehavior.SetNull);
             transaction.HasIndex(t => new { t.UserId, t.Date });
             transaction.HasIndex(t => new { t.AccountId, t.ExternalId }).IsUnique();
         });

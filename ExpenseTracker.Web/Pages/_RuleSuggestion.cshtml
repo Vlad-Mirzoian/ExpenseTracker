@@ -1,0 +1,16 @@
+﻿@model IndexModel
+@* After a category was changed by hand: offer to move the other operations with the same description too. *@
+@if (Model.Suggestion is { } suggestion)
+{
+    var description = string.IsNullOrWhiteSpace(suggestion.Description) ? "Без опису" : suggestion.Description;
+    <div data-rule-suggestion class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-blue-900">
+        <p>
+            Операцій «@description» в інших категоріях: <strong>@suggestion.SimilarCount</strong>.
+            Перенести всі в «@IndexModel.CategoryName(suggestion.CategoryId)» і робити так з новими?
+        </p>
+        <form method="post" asp-page-handler="CreateRuleFromTransaction" asp-route-categoryId="@Model.CategoryId" asp-route-groupId="@Model.GroupId" asp-route-pageNumber="@Model.PageNumberRoute">
+            <input type="hidden" name="transactionId" value="@suggestion.TransactionId" />
+            <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Так, для всіх «@description»</button>
+        </form>
+    </div>
+}

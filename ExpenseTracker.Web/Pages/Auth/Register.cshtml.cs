@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using ExpenseTracker.Data.Model;
 using ExpenseTracker.Web.Identity;
+using ExpenseTracker.Web.Services.Categorization;
 using ExpenseTracker.Web.Services.Monobank;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -28,7 +29,8 @@ public sealed class RegisterModel(
 
         // Monobank allows one request per minute per token, so everything that can be checked
         // here is checked before the token is.
-        var user = new AppUser { UserName = Input.UserName.Trim() };
+        // A new user has no operations yet: nothing to categorize again.
+        var user = new AppUser { UserName = Input.UserName.Trim(), CategorizedVersion = Categorizer.Version };
         if (await userManager.FindByNameAsync(user.UserName) is not null)
         {
             ModelState.AddModelError("Input.UserName", userManager.ErrorDescriber.DuplicateUserName(user.UserName).Description);

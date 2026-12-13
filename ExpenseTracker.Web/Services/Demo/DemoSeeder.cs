@@ -1,5 +1,6 @@
 ﻿using ExpenseTracker.Data;
 using ExpenseTracker.Data.Model;
+using ExpenseTracker.Web.Services.Categorization;
 using ExpenseTracker.Web.Services.Monobank;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +34,7 @@ public sealed class DemoSeeder(
         }
 
         var connection = services.GetRequiredService<MonobankConnectionService>().CreateConnection(DemoBank.Token, bank.ClientInfo());
-        var user = new AppUser { UserName = UserName, MonobankConnection = connection };
+        var user = new AppUser { UserName = UserName, MonobankConnection = connection, CategorizedVersion = Categorizer.Version };
         var created = await users.CreateAsync(user, Password);
         if (!created.Succeeded)
         {

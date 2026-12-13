@@ -56,16 +56,26 @@ public class Transaction
     public string? CounterIban { get; set; }
 
     /// <summary>
-    /// The built-in category. Custom categories are derived from it through <see cref="CategoryRelationship"/>.
+    /// The normalized description: operations of one merchant share it. Rules «equals» match it.
     /// </summary>
+    public string MerchantKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The normalized description and counterparty. Rules «contains» and group keywords match it.
+    /// </summary>
+    public string SearchText { get; set; } = string.Empty;
+
     public Guid CategoryId { get; set; }
 
     public Category Category { get; set; } = null!;
 
-    /// <summary>
-    /// The user chose the category by hand; automatic categorization must not change it.
-    /// </summary>
+    /// <summary>The user chose the category by hand; rules and MCC codes must not change it.</summary>
     public bool IsManuallyCategorized { get; set; }
+
+    /// <summary>The rule that chose the category; <c>null</c> when it comes from the MCC code or by hand.</summary>
+    public Guid? CategoryRuleId { get; set; }
+
+    public CategoryRule? CategoryRule { get; set; }
 
     public bool IsExpense => Amount < 0;
 }

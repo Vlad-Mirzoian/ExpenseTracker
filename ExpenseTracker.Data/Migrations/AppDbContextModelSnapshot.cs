@@ -31,6 +31,9 @@ namespace ExpenseTracker.Data.Migrations
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer");
 
+                    b.Property<int>("CategorizedVersion")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("text");
@@ -64,6 +67,9 @@ namespace ExpenseTracker.Data.Migrations
 
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("RulesRevision")
+                        .HasColumnType("integer");
 
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
@@ -164,138 +170,247 @@ namespace ExpenseTracker.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("IsBuiltIn")
-                        .HasColumnType("boolean");
-
-                    b.PrimitiveCollection<int[]>("MccCodes")
-                        .IsRequired()
-                        .HasColumnType("integer[]");
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
-                    b.Property<Guid?>("UserId")
-                        .HasColumnType("uuid");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "Name")
-                        .IsUnique();
-
-                    b.ToTable("Categories", t =>
-                        {
-                            t.HasCheckConstraint("CK_Categories_BuiltInHasNoOwner", "\"IsBuiltIn\" = (\"UserId\" IS NULL)");
-                        });
+                    b.ToTable("Categories");
 
                     b.HasData(
                         new
                         {
-                            Id = new Guid("1a12c08c-f9eb-4f29-8480-ef05137e0cf5"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 5912 },
-                            Name = "Аптеки"
-                        },
-                        new
-                        {
-                            Id = new Guid("2afd336a-03b8-4f17-8cfe-2c0e93cb4c49"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 4829 },
-                            Name = "Зняття/Відправка"
-                        },
-                        new
-                        {
-                            Id = new Guid("61e1f6c7-7b85-47d1-bb9a-d78f911e8cd3"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 5541 },
-                            Name = "АЗС"
-                        },
-                        new
-                        {
-                            Id = new Guid("66666666-6666-6666-6666-666666666666"),
-                            IsBuiltIn = true,
-                            MccCodes = new int[0],
-                            Name = "Інше"
-                        },
-                        new
-                        {
-                            Id = new Guid("74d258ea-bf82-4934-bb9a-8a343d9da1ea"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 7832 },
-                            Name = "Кінотеатри"
-                        },
-                        new
-                        {
-                            Id = new Guid("86cdeb09-ae28-4a8f-9006-24ce4c44419f"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 6012 },
-                            Name = "Надходження"
-                        },
-                        new
-                        {
                             Id = new Guid("a25a42f4-88b3-4006-b0c3-2c7a15a358e7"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 5411, 5499 },
+                            Kind = 0,
                             Name = "Супермаркети"
                         },
                         new
                         {
-                            Id = new Guid("ad42b743-ef9a-43e5-b71f-97a742ae1a85"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 5651 },
-                            Name = "Магазини одягу"
+                            Id = new Guid("c1b15d7e-0b6f-4d19-9d8c-b0c8722277d0"),
+                            Kind = 0,
+                            Name = "Кафе й ресторани"
+                        },
+                        new
+                        {
+                            Id = new Guid("46246335-69eb-4145-8e5d-8bf3e90cb57b"),
+                            Kind = 0,
+                            Name = "Транспорт"
+                        },
+                        new
+                        {
+                            Id = new Guid("61e1f6c7-7b85-47d1-bb9a-d78f911e8cd3"),
+                            Kind = 0,
+                            Name = "Авто й АЗС"
                         },
                         new
                         {
                             Id = new Guid("b50ee9f0-3480-40d8-bb48-e15bf9e2fc03"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 5811, 8999 },
-                            Name = "Доставка"
+                            Kind = 0,
+                            Name = "Доставка й пошта"
                         },
                         new
                         {
-                            Id = new Guid("c1b15d7e-0b6f-4d19-9d8c-b0c8722277d0"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 5814, 5812, 5462 },
-                            Name = "Кафе/ресторани"
+                            Id = new Guid("1a12c08c-f9eb-4f29-8480-ef05137e0cf5"),
+                            Kind = 0,
+                            Name = "Здоров’я"
+                        },
+                        new
+                        {
+                            Id = new Guid("f90937a8-e0ec-4f5b-860b-7f1f05e24ad7"),
+                            Kind = 0,
+                            Name = "Краса й догляд"
+                        },
+                        new
+                        {
+                            Id = new Guid("ad42b743-ef9a-43e5-b71f-97a742ae1a85"),
+                            Kind = 0,
+                            Name = "Одяг і взуття"
+                        },
+                        new
+                        {
+                            Id = new Guid("05464e6e-2106-4b02-a048-44ead1eaeb7d"),
+                            Kind = 0,
+                            Name = "Електроніка й техніка"
+                        },
+                        new
+                        {
+                            Id = new Guid("fe0ae721-0319-4681-b404-ed03f83ce548"),
+                            Kind = 0,
+                            Name = "Дім і ремонт"
                         },
                         new
                         {
                             Id = new Guid("cf668835-71a2-4868-87b8-3938ac9dabf9"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 4900 },
-                            Name = "Комуналка"
+                            Kind = 0,
+                            Name = "Комунальні послуги"
+                        },
+                        new
+                        {
+                            Id = new Guid("86c2508b-2696-4708-a215-47406cb8640d"),
+                            Kind = 0,
+                            Name = "Зв’язок та інтернет"
+                        },
+                        new
+                        {
+                            Id = new Guid("c2116a58-47a0-44a0-9288-17cf9d84aec9"),
+                            Kind = 0,
+                            Name = "Підписки й цифрові сервіси"
+                        },
+                        new
+                        {
+                            Id = new Guid("74d258ea-bf82-4934-bb9a-8a343d9da1ea"),
+                            Kind = 0,
+                            Name = "Розваги"
+                        },
+                        new
+                        {
+                            Id = new Guid("36d49917-e8d7-4934-b455-b12f6b3ddaae"),
+                            Kind = 0,
+                            Name = "Спорт"
+                        },
+                        new
+                        {
+                            Id = new Guid("8092e270-9267-49f3-b4c4-a9b82dc6c1cf"),
+                            Kind = 0,
+                            Name = "Освіта й книги"
+                        },
+                        new
+                        {
+                            Id = new Guid("28013854-0d44-427e-af56-86f5a41ef320"),
+                            Kind = 0,
+                            Name = "Тварини"
                         },
                         new
                         {
                             Id = new Guid("d177f3d7-d5d2-4d97-bd9e-45f54e2e268f"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 7011 },
-                            Name = "Готелі"
+                            Kind = 0,
+                            Name = "Подорожі"
+                        },
+                        new
+                        {
+                            Id = new Guid("b645e6f8-ba8c-4569-9c4b-6f4133dc11eb"),
+                            Kind = 0,
+                            Name = "Податки й держпослуги"
+                        },
+                        new
+                        {
+                            Id = new Guid("f04a2993-3145-42b3-af0e-e35171722805"),
+                            Kind = 0,
+                            Name = "Благодійність"
+                        },
+                        new
+                        {
+                            Id = new Guid("2afd336a-03b8-4f17-8cfe-2c0e93cb4c49"),
+                            Kind = 1,
+                            Name = "Перекази"
                         },
                         new
                         {
                             Id = new Guid("db60d0b9-89e6-4694-9295-56b688254a2f"),
-                            IsBuiltIn = true,
-                            MccCodes = new[] { 6011 },
-                            Name = "Банки"
+                            Kind = 1,
+                            Name = "Готівка"
+                        },
+                        new
+                        {
+                            Id = new Guid("86cdeb09-ae28-4a8f-9006-24ce4c44419f"),
+                            Kind = 2,
+                            Name = "Надходження"
+                        },
+                        new
+                        {
+                            Id = new Guid("66666666-6666-6666-6666-666666666666"),
+                            Kind = 3,
+                            Name = "Інше"
                         });
                 });
 
-            modelBuilder.Entity("ExpenseTracker.Data.Model.CategoryRelationship", b =>
+            modelBuilder.Entity("ExpenseTracker.Data.Model.CategoryRule", b =>
                 {
-                    b.Property<Guid>("CustomCategoryId")
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("BaseCategoryId")
+                    b.Property<Guid>("CategoryId")
                         .HasColumnType("uuid");
 
-                    b.HasKey("CustomCategoryId", "BaseCategoryId");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
 
-                    b.HasIndex("BaseCategoryId");
+                    b.Property<int>("Match")
+                        .HasColumnType("integer");
 
-                    b.ToTable("CategoryRelationships");
+                    b.Property<string>("Pattern")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("UserId", "Match", "Pattern")
+                        .IsUnique();
+
+                    b.ToTable("CategoryRules");
+                });
+
+            modelBuilder.Entity("ExpenseTracker.Data.Model.Group", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<string[]>("Keywords")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "NameKey")
+                        .IsUnique();
+
+                    b.ToTable("Groups");
+                });
+
+            modelBuilder.Entity("ExpenseTracker.Data.Model.GroupCategory", b =>
+                {
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("GroupId", "CategoryId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("GroupCategories");
                 });
 
             modelBuilder.Entity("ExpenseTracker.Data.Model.MonobankConnection", b =>
@@ -419,6 +534,9 @@ namespace ExpenseTracker.Data.Migrations
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("CategoryRuleId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Comment")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -452,6 +570,10 @@ namespace ExpenseTracker.Data.Migrations
                     b.Property<int?>("MccCode")
                         .HasColumnType("integer");
 
+                    b.Property<string>("MerchantKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<decimal>("OperationAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -459,12 +581,18 @@ namespace ExpenseTracker.Data.Migrations
                     b.Property<int>("OperationCurrencyCode")
                         .HasColumnType("integer");
 
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("CategoryRuleId");
 
                     b.HasIndex("AccountId", "ExternalId")
                         .IsUnique();
@@ -634,33 +762,53 @@ namespace ExpenseTracker.Data.Migrations
                     b.Navigation("Connection");
                 });
 
-            modelBuilder.Entity("ExpenseTracker.Data.Model.Category", b =>
+            modelBuilder.Entity("ExpenseTracker.Data.Model.CategoryRule", b =>
                 {
+                    b.HasOne("ExpenseTracker.Data.Model.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("ExpenseTracker.Data.Model.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
 
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("ExpenseTracker.Data.Model.CategoryRelationship", b =>
+            modelBuilder.Entity("ExpenseTracker.Data.Model.Group", b =>
                 {
-                    b.HasOne("ExpenseTracker.Data.Model.Category", "BaseCategory")
+                    b.HasOne("ExpenseTracker.Data.Model.AppUser", "User")
                         .WithMany()
-                        .HasForeignKey("BaseCategoryId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("ExpenseTracker.Data.Model.Category", "CustomCategory")
-                        .WithMany("BaseCategories")
-                        .HasForeignKey("CustomCategoryId")
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("BaseCategory");
+                    b.Navigation("User");
+                });
 
-                    b.Navigation("CustomCategory");
+            modelBuilder.Entity("ExpenseTracker.Data.Model.GroupCategory", b =>
+                {
+                    b.HasOne("ExpenseTracker.Data.Model.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ExpenseTracker.Data.Model.Group", "Group")
+                        .WithMany("Categories")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Group");
                 });
 
             modelBuilder.Entity("ExpenseTracker.Data.Model.MonobankConnection", b =>
@@ -699,6 +847,11 @@ namespace ExpenseTracker.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ExpenseTracker.Data.Model.CategoryRule", "CategoryRule")
+                        .WithMany()
+                        .HasForeignKey("CategoryRuleId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ExpenseTracker.Data.Model.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -708,6 +861,8 @@ namespace ExpenseTracker.Data.Migrations
                     b.Navigation("Account");
 
                     b.Navigation("Category");
+
+                    b.Navigation("CategoryRule");
 
                     b.Navigation("User");
                 });
@@ -768,9 +923,9 @@ namespace ExpenseTracker.Data.Migrations
                     b.Navigation("MonobankConnection");
                 });
 
-            modelBuilder.Entity("ExpenseTracker.Data.Model.Category", b =>
+            modelBuilder.Entity("ExpenseTracker.Data.Model.Group", b =>
                 {
-                    b.Navigation("BaseCategories");
+                    b.Navigation("Categories");
                 });
 
             modelBuilder.Entity("ExpenseTracker.Data.Model.MonobankConnection", b =>

@@ -1,7 +1,10 @@
-﻿namespace ExpenseTracker.Web.Services.Monobank;
+﻿using ExpenseTracker.Web.Services.Categorization;
+
+namespace ExpenseTracker.Web.Services.Monobank;
 
 /// <summary>
-/// Runs <see cref="MonobankSyncService.RunDueAsync"/> every <see cref="MonobankSchedule.TickInterval"/>.
+/// Runs <see cref="MonobankSyncService.RunDueAsync"/> every <see cref="MonobankSchedule.TickInterval"/>,
+/// and categorizes again the operations of users left behind by a new version of the categorization.
 /// One instance per database: two app instances would each make their own requests.
 /// </summary>
 public sealed class MonobankSyncWorker(
@@ -14,6 +17,15 @@ public sealed class MonobankSyncWorker(
         using var timer = new PeriodicTimer(MonobankSchedule.TickInterval, time);
         do
         {
+            try
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<CategorizationService>().RecategorizeOutdatedAsync(stoppingToken);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Categorizing operations again failed");
+            }
             try
             {
                 await using var scope = scopeFactory.CreateAsyncScope();

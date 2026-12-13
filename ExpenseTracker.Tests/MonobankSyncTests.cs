@@ -2,7 +2,6 @@
 using ExpenseTracker.Data;
 using ExpenseTracker.Data.Model;
 using ExpenseTracker.Tests.Infrastructure;
-using ExpenseTracker.Web.Services.Categories;
 using ExpenseTracker.Web.Services.Monobank;
 using ExpenseTracker.Web.Services.Transactions;
 using Microsoft.EntityFrameworkCore;
@@ -610,8 +609,7 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
 
     private async Task<(decimal Expenses, decimal Income)> TotalsAsync(TestUser user)
     {
-        var categories = await App.WithServiceAsync<CategoryService, IReadOnlyList<CategoryItem>>(s => s.GetVisibleAsync(user.Id));
-        var overview = await App.WithServiceAsync<TransactionService, Overview>(s => s.GetOverviewAsync(user.Id, categories));
+        var overview = await App.WithServiceAsync<TransactionService, Overview>(s => s.GetOverviewAsync(user.Id, []));
         return (overview.TotalExpenses, overview.TotalIncome);
     }
 }

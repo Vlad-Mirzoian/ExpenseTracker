@@ -272,6 +272,7 @@ public sealed class MonobankSyncService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await importer.RecheckRulesAsync(cancellationToken);
     }
 
     /// <summary>
@@ -297,6 +298,7 @@ public sealed class MonobankSyncService(
                 webhookEvent.Error = await ImportWebhookEventAsync(webhookEvent, cancellationToken);
                 webhookEvent.ProcessedAt = now;
                 await db.SaveChangesAsync(cancellationToken);
+                await importer.RecheckRulesAsync(cancellationToken);
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {

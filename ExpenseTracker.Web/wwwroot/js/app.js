@@ -1,4 +1,4 @@
-// Page behaviour: the mobile sidebar, the category dialogs and selects that submit on change.
+// Page behaviour: the mobile sidebar, the group dialogs and selects that submit on change.
 (() => {
     'use strict';
 
@@ -27,23 +27,24 @@
             case 'toggle-sidebar':
                 document.getElementById('sidebar')?.classList.toggle('translate-x-full');
                 break;
-            case 'create-category':
-                showDialog('create-category-dialog');
+            case 'create-group':
+                showDialog('create-group-dialog');
                 break;
-            case 'edit-category':
-                showDialog('edit-category-dialog', (dialog) => {
-                    const baseIds = (data.baseIds || '').split(',').filter(Boolean);
-                    dialog.querySelector('[name="editCategoryId"]').value = data.categoryId;
-                    dialog.querySelector('[name="name"]').value = data.categoryName;
-                    dialog.querySelectorAll('[name="baseCategoryIds"]').forEach((box) => {
-                        box.checked = baseIds.includes(box.value);
+            case 'edit-group':
+                showDialog('edit-group-dialog', (dialog) => {
+                    const categoryIds = (data.categoryIds || '').split(',').filter(Boolean);
+                    dialog.querySelector('[name="editGroupId"]').value = data.groupId;
+                    dialog.querySelector('[name="name"]').value = data.groupName;
+                    dialog.querySelector('[name="keywords"]').value = data.keywords || '';
+                    dialog.querySelectorAll('[name="categoryIds"]').forEach((box) => {
+                        box.checked = categoryIds.includes(box.value);
                     });
                 });
                 break;
-            case 'delete-category':
-                showDialog('delete-category-dialog', (dialog) => {
-                    dialog.querySelector('[name="deleteCategoryId"]').value = data.categoryId;
-                    dialog.querySelector('[data-field="category-name"]').textContent = data.categoryName;
+            case 'delete-group':
+                showDialog('delete-group-dialog', (dialog) => {
+                    dialog.querySelector('[name="deleteGroupId"]').value = data.groupId;
+                    dialog.querySelector('[data-field="group-name"]').textContent = data.groupName;
                 });
                 break;
             case 'close-dialog':
