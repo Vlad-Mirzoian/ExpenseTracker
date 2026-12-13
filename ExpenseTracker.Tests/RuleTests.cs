@@ -179,6 +179,8 @@ public sealed class RuleTests(AppFixture fixture) : AppTestBase(fixture), IClass
     [InlineData("a", nameof(RuleMatch.Contains), "Для умови «містить» потрібно щонайменше 2 літери чи цифри.")]
     [InlineData("  ...  ", nameof(RuleMatch.Equals), "Вкажіть опис або його частину: хоча б одну літеру чи цифру.")]
     [InlineData("АТБ", "Everything", "Виберіть умову правила.")]
+    // 150 characters that normalize to 300.
+    [InlineData("㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏㎏", nameof(RuleMatch.Contains), "Текст правила має бути не довшим за 200 символів.")]
     public async Task Invalid_rules_are_not_saved(string text, string match, string error)
     {
         var user = await SignUpAsync();

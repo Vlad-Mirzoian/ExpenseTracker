@@ -15,6 +15,12 @@ public sealed class CategorizationService(AppDbContext db, ILogger<Categorizatio
     /// <summary>Users categorized again per round of the background worker after a version change.</summary>
     public const int OutdatedUsersPerRound = 20;
 
+    /// <summary>
+    /// AppUser.CategorizedVersion of a user whose operations must be categorized again, e.g. because
+    /// the rules changed: if the page that changed them cannot finish, the background worker does.
+    /// </summary>
+    public const int OutdatedVersion = 0;
+
     /// <summary>The user's rules and the revision they belong to (AppUser.RulesRevision).</summary>
     public async Task<(Categorizer Categorizer, int RulesRevision)> LoadAsync(Guid userId, CancellationToken cancellationToken = default)
     {
@@ -31,6 +37,23 @@ public sealed class CategorizationService(AppDbContext db, ILogger<Categorizatio
 
     public Task<int> RulesRevisionAsync(Guid userId, CancellationToken cancellationToken = default) =>
         db.Users.Where(u => u.Id == userId).Select(u => u.RulesRevision).FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// For code that categorized operations with rules of <paramref name="revision"/> and saved them:
+    /// if the rules changed meanwhile, whoever changed them could not see these operations, so they
+    /// are categorized again now (or, if that fails, by the background worker).
+    /// </summary>
+    public async Task RecategorizeIfRulesChangedAsync(Guid userId, int revision, CancellationToken cancellationToken = default)
+    {
+        if (await RulesRevisionAsync(userId, cancellationToken) == revision)
+        {
+            return;
+        }
+        await db.Users
+            .Where(u => u.Id == userId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.CategorizedVersion, OutdatedVersion), cancellationToken);
+        await RecategorizeAsync(userId, cancellationToken);
+    }
 
     /// <summary>
     /// Categorizes all operations of the user again with the current rules and code; categories
@@ -59,9 +82,10 @@ public sealed class CategorizationService(AppDbContext db, ILogger<Categorizatio
 
     /// <summary>
     /// For the background worker: categorizes again the operations of users last categorized by
-    /// an older version of the code.
+    /// an older version of the code, or whose rules changed without the operations following.
+    /// A user that fails is logged and does not hold up the others.
     /// </summary>
-    /// <returns>The number of users handled.</returns>
+    /// <returns>The number of users categorized.</returns>
     public async Task<int> RecategorizeOutdatedAsync(CancellationToken cancellationToken = default)
     {
         var userIds = await db.Users
@@ -70,12 +94,22 @@ public sealed class CategorizationService(AppDbContext db, ILogger<Categorizatio
             .Select(u => u.Id)
             .Take(OutdatedUsersPerRound)
             .ToListAsync(cancellationToken);
+        var done = 0;
         foreach (var userId in userIds)
         {
-            var changed = await RecategorizeAsync(userId, cancellationToken);
-            logger.LogInformation("Categorized the operations of user {UserId} again: {Changed} changed", userId, changed);
+            try
+            {
+                var changed = await RecategorizeAsync(userId, cancellationToken);
+                logger.LogInformation("Categorized the operations of user {UserId} again: {Changed} changed", userId, changed);
+                done++;
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Categorizing the operations of user {UserId} again failed", userId);
+                db.ChangeTracker.Clear();
+            }
         }
-        return userIds.Count;
+        return done;
     }
 
     /// <summary>

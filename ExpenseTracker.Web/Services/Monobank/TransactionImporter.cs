@@ -78,10 +78,7 @@ public sealed class TransactionImporter(AppDbContext db, CategorizationService c
     {
         foreach (var (userId, revision) in rulesRevisions)
         {
-            if (await categorization.RulesRevisionAsync(userId, cancellationToken) != revision)
-            {
-                await categorization.RecategorizeAsync(userId, cancellationToken);
-            }
+            await categorization.RecategorizeIfRulesChangedAsync(userId, revision, cancellationToken);
         }
         rulesRevisions.Clear();
     }

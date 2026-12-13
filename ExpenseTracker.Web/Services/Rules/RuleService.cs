@@ -178,7 +178,8 @@ public sealed class RuleService(AppDbContext db, CategorizationService categoriz
         {
             return "Для умови «містить» потрібно щонайменше 2 літери чи цифри.";
         }
-        if (text.Length > CategoryRule.TextMaxLength)
+        // Normalization may make text longer (e.g. «㎏» becomes «kg»), and the pattern is stored too.
+        if (text.Length > CategoryRule.TextMaxLength || pattern.Length > CategoryRule.TextMaxLength)
         {
             return $"Текст правила має бути не довшим за {CategoryRule.TextMaxLength} символів.";
         }
@@ -208,9 +209,13 @@ public sealed class RuleService(AppDbContext db, CategorizationService categoriz
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
+            // Outdated until the operations follow the new rules: if the request ends before that,
+            // the background worker finishes the job.
             await db.Users
                 .Where(u => u.Id == userId)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.RulesRevision, u => u.RulesRevision + 1), cancellationToken);
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(u => u.RulesRevision, u => u.RulesRevision + 1)
+                    .SetProperty(u => u.CategorizedVersion, CategorizationService.OutdatedVersion), cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })

@@ -177,12 +177,14 @@ public sealed class TransactionService(AppDbContext db, CategorizationService ca
             return OperationResult.NotFound(NotFoundMessage);
         }
 
-        var (categorizer, _) = await categorization.LoadAsync(userId, cancellationToken);
+        var (categorizer, revision) = await categorization.LoadAsync(userId, cancellationToken);
         var result = categorizer.Categorize(transaction.MerchantKey, transaction.SearchText, transaction.MccCode, transaction.Amount);
         transaction.IsManuallyCategorized = false;
         transaction.CategoryId = result.CategoryId;
         transaction.CategoryRuleId = result.RuleId;
         await db.SaveChangesAsync(cancellationToken);
+        // A rule change running meanwhile skipped this operation while it was still manual.
+        await categorization.RecategorizeIfRulesChangedAsync(userId, revision, cancellationToken);
         return OperationResult.Ok;
     }
 
