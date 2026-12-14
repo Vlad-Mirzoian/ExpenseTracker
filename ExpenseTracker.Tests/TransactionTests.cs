@@ -158,17 +158,51 @@ public sealed class TransactionTests(AppFixture fixture) : AppTestBase(fixture),
         await AddTransactionsAsync(NewTransaction(user.Id, Supermarkets, -40m, "АТБ"), NewTransaction(user.Id, Cafes, -10m, "Lavazza"));
 
         var whole = await user.Client.GetAsync("/Transactions?q=атб");
-        var part = await user.Client.GetAsHtmxAsync("/Transactions?q=атб");
+        var part = await user.Client.GetAsHtmxAsync("/Transactions?period=this-month&q=атб");
 
         Assert.NotNull(whole.Document.QuerySelector("#transaction-filters"));
-        Assert.NotNull(whole.Document.QuerySelector("#sidebar"));
+        Assert.Null(whole.Document.QuerySelector("#sidebar[hx-swap-oob]"));
         Assert.Null(part.Document.QuerySelector("#transaction-filters"));
-        Assert.Null(part.Document.QuerySelector("#sidebar"));
         Assert.Equal(["АТБ"], Descriptions(part));
         Assert.Contains("HX-Request", part.Vary);
         Assert.Contains("HX-Request", whole.Vary);
-        Assert.Equal("Знайдено операцій: 1.", part.Document.QuerySelector("[hx-swap-oob]")?.TextContent);
+        Assert.Equal("Знайдено операцій: 1.", part.Document.QuerySelector("[hx-swap-oob^='innerHTML:#results-status']")?.TextContent);
         Assert.Equal("атб", whole.Document.QuerySelector("#transaction-filters input[name=q]")?.GetAttribute("value"));
+
+        // What lies outside the results follows the period chosen there.
+        Assert.Equal("Знайдені операції · Трекер витрат", part.Document.Title);
+        Assert.Equal("true", part.Document.QuerySelector("#sidebar")?.GetAttribute("hx-swap-oob"));
+        Assert.Contains(part.Document.QuerySelectorAll("#sidebar a"), a => a.GetAttribute("href") == "/?period=this-month");
+        var reset = part.Document.QuerySelector("#reset-filters");
+        Assert.Equal(("true", "/Transactions?period=this-month"), (reset?.GetAttribute("hx-swap-oob"), reset?.GetAttribute("href")));
+    }
+
+    [Fact]
+    public async Task A_merchant_opens_its_own_operations_and_nothing_similar()
+    {
+        var user = await SignUpAsync();
+        await AddTransactionsAsync(
+            NewTransaction(user.Id, Supermarkets, -100m, "АТБ"),
+            NewTransaction(user.Id, Supermarkets, -50m, "атб!"),
+            NewTransaction(user.Id, Supermarkets, -70m, "АТБ Маркет"),
+            NewTransaction(user.Id, Transfers, 30m, "Переказ", counterName: "АТБ"),
+            NewTransaction(user.Id, Cafes, -20m, ""));
+
+        var overview = await user.Client.GetAsync("/?period=all");
+        var rows = overview.Document.QuerySelectorAll("[data-section=merchants] [data-ranked-row]").ToList();
+        var atb = rows.Single(r => r.QuerySelector("[title]")!.TextContent is "АТБ" or "атб!");
+        var link = atb.QuerySelector("a")?.GetAttribute("href");
+        var page = await user.Client.GetAsync(link!);
+
+        Assert.Equal("/Transactions?period=all&merchant=%D0%B0%D1%82%D0%B1", link);
+        // Operations without a description are no merchant to open.
+        Assert.Null(rows.Single(r => r.TextContent.Contains("Без опису")).QuerySelector("a"));
+        Assert.Equal(["АТБ", "атб!"], Descriptions(page).Order(StringComparer.Ordinal));
+        Assert.Equal("150,00 грн", page.Document.QuerySelector("[data-total=expenses]")?.TextContent);
+        Assert.Equal("/Transactions?period=all", page.Document.QuerySelector("[data-merchant] a")?.GetAttribute("href"));
+        // Other filters keep the merchant.
+        Assert.Equal("атб", page.Document.QuerySelector("#transaction-filters input[name=merchant]")?.GetAttribute("value"));
+        Assert.Null(page.Document.QuerySelector("[data-section=merchants]"));
     }
 
     [Fact]

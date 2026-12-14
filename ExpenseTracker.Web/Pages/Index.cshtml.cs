@@ -63,6 +63,9 @@ public sealed class IndexModel(
     public string TransactionsUrl(params (string Key, string? Value)[] extra) =>
         Url.Page("/Transactions", Period.RouteValues.With(extra))!;
 
+    /// <summary>The operations of one merchant in the period; none for operations without a description.</summary>
+    public string? MerchantUrl(MerchantTotal merchant) => merchant.Key.Length > 0 ? TransactionsUrl(("merchant", merchant.Key)) : null;
+
     public async Task<IActionResult> OnPostRefreshAsync(CancellationToken cancellationToken)
     {
         var expectedAt = await monobank.RequestRefreshAsync(User.GetUserId(), cancellationToken);

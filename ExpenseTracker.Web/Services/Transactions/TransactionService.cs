@@ -56,11 +56,13 @@ public enum TransactionSort
 
 /// <summary>Which operations to list. Every filter is optional except the period.</summary>
 /// <param name="Search">Text in the description or the counterparty, in any case and with any punctuation.</param>
+/// <param name="Merchant">One merchant: a description as a whole, in any case and with any punctuation (see <see cref="MerchantTotal.Key"/>).</param>
 /// <param name="MinAmount">The smallest amount, money in or out alike.</param>
 /// <param name="WithBreakdown">Also count the top merchants and the months, as for a category or group.</param>
 public sealed record TransactionQuery(
     Period Period,
     string? Search = null,
+    string? Merchant = null,
     Guid? CategoryId = null,
     GroupItem? Group = null,
     Guid? AccountId = null,
@@ -189,7 +191,8 @@ public sealed class TransactionService(AppDbContext db, CategorizationService ca
         IReadOnlyList<MonthTotal> months = [];
         if (query.WithBreakdown && totalCount > 0)
         {
-            merchants = await MerchantsAsync(found, cancellationToken);
+            // One merchant needs no list of merchants.
+            merchants = string.IsNullOrWhiteSpace(query.Merchant) ? await MerchantsAsync(found, cancellationToken) : [];
             months = await MonthsAsync(filtered, query.Period.To, await FirstDayAsync(counted, cancellationToken), cancellationToken);
         }
         return new TransactionPage(items, pageNumber, query.PageSize, totalCount, totals, merchants, months);
@@ -273,6 +276,11 @@ public sealed class TransactionService(AppDbContext db, CategorizationService ca
         if (search.Length > 0)
         {
             transactions = transactions.Where(t => t.SearchText.Contains(search));
+        }
+        var merchant = MerchantText.Normalize(query.Merchant ?? string.Empty);
+        if (merchant.Length > 0)
+        {
+            transactions = transactions.Where(t => t.MerchantKey == merchant);
         }
         if (query.CategoryId is { } categoryId)
         {

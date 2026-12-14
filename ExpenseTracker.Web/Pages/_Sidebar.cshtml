@@ -9,7 +9,7 @@
     var overviewSelected = Model.Section == Section.Overview;
     var transactionsSelected = Model.Section == Section.Transactions && Model.GroupId is null && Model.CategoryId is null;
 }
-<aside id="sidebar" class="fixed inset-y-0 right-0 z-10 w-64 shrink-0 translate-x-full overflow-y-auto bg-white pt-16 shadow-lg transition-transform md:static md:translate-x-0 md:pt-0">
+<aside id="sidebar" hx-swap-oob="@(ViewData["SwapOutOfBand"] is true ? "true" : null)" class="fixed inset-y-0 right-0 z-10 w-64 shrink-0 translate-x-full overflow-y-auto bg-white pt-16 shadow-lg transition-transform md:static md:translate-x-0 md:pt-0">
     <div class="space-y-6 p-6">
         <div class="flex items-center gap-3">
             <img src="~/img/avatar.jpg" alt="" class="h-10 w-10 rounded-full" />

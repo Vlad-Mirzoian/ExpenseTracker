@@ -6,8 +6,12 @@
 }
 @if (Context.Request.IsHtmx())
 {
-    @* Read out by screen readers after the filters change. *@
+    @* The rest of the page follows the new filters: the title, the status read out by screen
+       readers, and the links that keep the period (side menu, «Скинути фільтри»). *@
+    <title>@Model.Heading · Трекер витрат</title>
     <span hx-swap-oob="innerHTML:#results-status">Знайдено операцій: @view.TotalCount.</span>
+    <partial name="_Sidebar" model="Model.Sidebar" view-data="@(new ViewDataDictionary(ViewData) { ["SwapOutOfBand"] = true })" />
+    <partial name="_ResetFilters" view-data="@(new ViewDataDictionary(ViewData) { ["SwapOutOfBand"] = true })" />
 }
 <partial name="_RuleSuggestion" />
 <div class="mb-4">
@@ -18,6 +22,13 @@
             <span class="ml-2 inline-block rounded-full bg-blue-100 px-2 py-1 align-middle text-xs font-normal text-blue-800">Група</span>
         }
     </h2>
+    @if (Model.MerchantName is not null)
+    {
+        <p class="mt-1 text-sm text-gray-600" data-merchant>
+            Операції з цим описом.
+            <a href="@Model.Link(("merchant", null))" class="text-blue-700 hover:underline">Усі продавці</a>
+        </p>
+    }
     @if (Model.Group is { } viewedGroup)
     {
         <p class="mt-1 text-sm text-gray-600">
@@ -50,7 +61,7 @@
         @if (view.Merchants.Count > 0)
         {
             var merchants = new RankedList(
-                view.Merchants.Select(m => new RankedRow(m.Name, m.Amount, Model.Link(("q", m.Key)))).ToList(),
+                view.Merchants.Select(m => new RankedRow(m.Name, m.Amount, Model.MerchantLink(m))).ToList(),
                 Tone.Expense,
                 totals.Expenses);
             <section class="rounded-lg bg-white p-5 shadow-sm" data-section="merchants" aria-labelledby="merchants-title">

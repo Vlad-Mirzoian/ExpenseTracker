@@ -52,7 +52,7 @@
         AgainstWhole: true);
 
     var merchants = new RankedList(
-        overview.Merchants.Select(m => new RankedRow(m.Name, m.Amount, Model.TransactionsUrl(("q", m.Key)))).ToList(),
+        overview.Merchants.Select(m => new RankedRow(m.Name, m.Amount, Model.MerchantUrl(m))).ToList(),
         Tone.Expense,
         totals.Expenses);
     var expenseGroups = Groups(t => t.Expenses, Tone.Expense, totals.Expenses);

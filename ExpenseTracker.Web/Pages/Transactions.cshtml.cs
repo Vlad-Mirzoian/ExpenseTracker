@@ -42,6 +42,10 @@ public sealed class TransactionsModel(
     [BindProperty(SupportsGet = true, Name = "q")]
     public string? Search { get; set; }
 
+    /// <summary>One merchant, as the merchant lists link to it: the description as a whole.</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? Merchant { get; set; }
+
     [BindProperty(SupportsGet = true)]
     public Guid? CategoryId { get; set; }
 
@@ -89,7 +93,12 @@ public sealed class TransactionsModel(
     /// <summary>The months of the category or group in view.</summary>
     public TrendChart? Trend { get; private set; }
 
-    public string Heading => Group?.Name ?? Category?.Name ?? (HasFilters ? "Знайдені операції" : "Усі операції");
+    public string Heading => Group?.Name ?? Category?.Name ?? MerchantName ?? (HasFilters ? "Знайдені операції" : "Усі операції");
+
+    /// <summary>The merchant in view, as the bank writes it.</summary>
+    public string? MerchantName => string.IsNullOrWhiteSpace(Merchant)
+        ? null
+        : Transactions?.Items.FirstOrDefault()?.Description is { Length: > 0 } description ? description : Merchant.Trim();
 
     /// <summary>Any filter but the period is set.</summary>
     public bool HasFilters => FilterValues().Count > 0;
@@ -119,6 +128,7 @@ public sealed class TransactionsModel(
         Transactions = await transactionService.GetPageAsync(userId, new TransactionQuery(
             Period,
             Search,
+            Merchant,
             CategoryId,
             Group,
             AccountId,
@@ -128,7 +138,7 @@ public sealed class TransactionsModel(
             Sort ?? TransactionSort.Newest,
             PageNumber,
             PageSize,
-            WithBreakdown: Category is not null || Group is not null), cancellationToken);
+            WithBreakdown: Category is not null || Group is not null || !string.IsNullOrWhiteSpace(Merchant)), cancellationToken);
         PageNumber = Transactions.PageNumber;
 
         if (Transactions.Months.Count > 0)
@@ -187,12 +197,16 @@ public sealed class TransactionsModel(
     /// <summary>The list with <paramref name="extra"/> filters changed, from its first page.</summary>
     public string Link(params (string Key, string? Value)[] extra) => Url.Page("/Transactions", RouteValues().With(extra))!;
 
+    /// <summary>The operations of one merchant with the other filters kept; none for operations without a description.</summary>
+    public string? MerchantLink(MerchantTotal merchant) => merchant.Key.Length > 0 ? Link(("merchant", merchant.Key)) : null;
+
     /// <summary>The filters other than the period, as query parameters.</summary>
     private List<(string Key, string? Value)> FilterValues()
     {
         var values = new List<(string Key, string? Value)>
         {
             ("q", Search?.Trim()),
+            ("merchant", Merchant?.Trim()),
             ("categoryId", CategoryId?.ToString()),
             ("groupId", GroupId?.ToString()),
             ("accountId", AccountId?.ToString()),
