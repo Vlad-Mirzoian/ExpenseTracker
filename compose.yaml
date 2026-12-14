@@ -29,9 +29,19 @@ services:
       Database__MigrateOnStartup: "true"
       # false once the owner has signed up: nobody else can create an account.
       Registration__Enabled: ${REGISTRATION_ENABLED:-true}
+      # To encrypt the Data Protection keys in the database with a certificate (README, «Сертифікат
+      # для ключів»), uncomment these lines, the secrets of this service and the secrets at the end.
+      # DataProtection__CertificatePath: /run/secrets/dataprotection.pfx
+      # DataProtection__CertificatePassword: ${DATAPROTECTION_CERTIFICATE_PASSWORD:?Set it in the environment or in .env}
+    # secrets:
+    #   - dataprotection.pfx
     ports:
       - "127.0.0.1:8080:8080"
     restart: unless-stopped
 
 volumes:
   db-data:
+
+# secrets:
+#   dataprotection.pfx:
+#     file: ./secrets/dataprotection.pfx

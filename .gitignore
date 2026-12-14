@@ -363,3 +363,8 @@ MigrationBackup/
 FodyWeavers.xsd
 # Screenshots and logs of the Playwright MCP server
 .playwright-mcp/
+
+# Secrets for compose.yaml (the Data Protection certificate) and database copies
+/secrets/
+*.dump
+.env
