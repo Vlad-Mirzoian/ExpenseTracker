@@ -61,19 +61,23 @@
     var expenseGroups = Groups(t => t.Expenses, Tone.Expense, totals.Expenses);
     var incomeGroups = Groups(t => t.Income, Tone.Income, totals.Income);
 }
-<section aria-label="Підсумки за період" class="mb-10" data-section="totals">
-    <div class="grid grid-cols-1 divide-y divide-rule border-y border-rule sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        @{
-            Figure("expenses", "Витрати", totals.Expenses, previous?.Expenses, upIsGood: false, inPercent: true);
-            Figure("income", "Надходження", totals.Income, previous?.Income, upIsGood: true, inPercent: true);
-            Figure("balance", "Сальдо", totals.Balance, previous?.Balance, upIsGood: true, inPercent: false);
+@* Without a single operation the totals would be zeros compared with zeros. *@
+@if (overview.FirstDay is not null)
+{
+    <section aria-label="Підсумки за період" class="mb-10" data-section="totals">
+        <div class="grid grid-cols-1 divide-y divide-rule border-y border-rule sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            @{
+                Figure("expenses", "Витрати", totals.Expenses, previous?.Expenses, upIsGood: false, inPercent: true);
+                Figure("income", "Надходження", totals.Income, previous?.Income, upIsGood: true, inPercent: true);
+                Figure("balance", "Сальдо", totals.Balance, previous?.Balance, upIsGood: true, inPercent: false);
+            }
+        </div>
+        @if (overview.Previous is { } previousPeriod)
+        {
+            <p class="mt-2 text-sm text-muted" data-compared-with>Порівняно з @Display.Range(previousPeriod.From, previousPeriod.To)</p>
         }
-    </div>
-    @if (overview.Previous is { } previousPeriod)
-    {
-        <p class="mt-2 text-sm text-muted" data-compared-with>Порівняно з @Display.Range(previousPeriod.From, previousPeriod.To)</p>
-    }
-</section>
+    </section>
+}
 
 @if (overview.IsEmpty)
 {
