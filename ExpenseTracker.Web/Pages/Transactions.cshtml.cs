@@ -215,9 +215,13 @@ public sealed class TransactionsModel(
             return BackToList(result, successMessage);
         }
 
-        if (await LoadAsync(cancellationToken) is { } notFound)
+        if (await LoadAsync(cancellationToken) is not null)
         {
-            return notFound;
+            // The list cannot come back as it was: its group was deleted meanwhile, e.g. in
+            // another tab. The change is made; show the operations of the period.
+            Flash(result, successMessage);
+            Response.Headers["HX-Redirect"] = Url.Page("/Transactions", Period.RouteValues.ToRouteValueDictionary());
+            return new EmptyResult();
         }
         if (suggestFor is { } transactionId)
         {
@@ -274,6 +278,13 @@ public sealed class TransactionsModel(
 
     private RedirectToPageResult BackToList(OperationResult result, string successMessage)
     {
+        Flash(result, successMessage);
+        return RedirectToPage(RouteValues(PageNumber).ToRouteValueDictionary());
+    }
+
+    /// <summary>The message for the next page that is loaded whole.</summary>
+    private void Flash(OperationResult result, string successMessage)
+    {
         if (result.Succeeded)
         {
             TempData["Success"] = successMessage;
@@ -282,6 +293,5 @@ public sealed class TransactionsModel(
         {
             TempData["Error"] = result.Error;
         }
-        return RedirectToPage(RouteValues(PageNumber).ToRouteValueDictionary());
     }
 }

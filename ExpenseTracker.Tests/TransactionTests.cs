@@ -122,6 +122,26 @@ public sealed class TransactionTests(AppFixture fixture) : AppTestBase(fixture),
     }
 
     [Fact]
+    public async Task With_htmx_a_change_under_a_group_deleted_meanwhile_goes_to_the_operations_of_the_period()
+    {
+        var user = await SignUpAsync();
+        var transaction = NewTransaction(user.Id, Cafes, -60m, "Lavazza");
+        await AddTransactionsAsync(transaction);
+        await user.Client.PostAsync("/Groups?handler=Create", ("name", "Кава"), ("categoryIds", Cafes.ToString()));
+        var groupId = await GroupIdAsync(user.Id, "Кава");
+        await user.Client.GetAsync($"/Transactions?period=all&groupId={groupId}");
+        await user.Client.PostAsync("/Groups?handler=Delete", ("deleteGroupId", groupId.ToString()));
+
+        var part = await user.Client.PostAsHtmxAsync($"/Transactions?period=all&groupId={groupId}&handler=ChangeTransactionCategory",
+            ("transactionId", transaction.Id.ToString()), ("newCategoryId", Supermarkets.ToString()));
+
+        Assert.Equal(HttpStatusCode.OK, part.Status);
+        Assert.Equal("/Transactions?period=all", part.Htmx["HX-Redirect"]);
+        Assert.Equal(Supermarkets, (await TransactionAsync(transaction.Id)).CategoryId);
+        Assert.Equal("Категорію транзакції змінено.", (await user.Client.GetAsync("/Transactions?period=all")).SuccessMessage);
+    }
+
+    [Fact]
     public async Task With_htmx_a_failed_change_says_why()
     {
         var owner = await SignUpAsync();

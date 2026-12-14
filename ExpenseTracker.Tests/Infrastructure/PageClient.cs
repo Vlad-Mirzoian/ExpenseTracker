@@ -70,15 +70,21 @@ public sealed class PageClient(HttpClient http)
         {
             antiforgeryToken = token;
         }
-        var trigger = response.Headers.TryGetValues("HX-Trigger", out var values) ? values.Single() : null;
-        return new PageResult(response.StatusCode, response.Headers.Location, document, [.. response.Headers.Vary], trigger);
+        var htmx = response.Headers
+            .Where(h => h.Key.StartsWith("HX-", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(h => h.Key, h => h.Value.Single(), StringComparer.OrdinalIgnoreCase);
+        return new PageResult(response.StatusCode, response.Headers.Location, document, [.. response.Headers.Vary], htmx);
     }
 }
 
 /// <param name="Vary">The request headers the answer depends on.</param>
-/// <param name="Trigger">The events htmx raises once it has the answer (the HX-Trigger header).</param>
-public sealed record PageResult(HttpStatusCode Status, Uri? Location, IHtmlDocument Document, IReadOnlyList<string> Vary, string? Trigger = null)
+/// <param name="Htmx">The headers that tell htmx what to do, such as HX-Trigger or HX-Refresh.</param>
+public sealed record PageResult(
+    HttpStatusCode Status, Uri? Location, IHtmlDocument Document, IReadOnlyList<string> Vary, IReadOnlyDictionary<string, string> Htmx)
 {
+    /// <summary>The events htmx raises once it has the answer.</summary>
+    public string? Trigger => Htmx.GetValueOrDefault("HX-Trigger");
+
     /// <summary>The message htmx shows after a change (see Htmx.Toast).</summary>
     public (string Message, bool IsError)? Toast => Trigger is null
         ? null

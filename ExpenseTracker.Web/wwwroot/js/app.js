@@ -152,6 +152,25 @@
         setTimeout(() => toast.remove(), 6000);
     });
 
+    // A request that failed changes nothing on the page, so say so. A form that was sent goes back
+    // to what the page showed (a category list shows the saved category again). Previews and the
+    // sync status are asked for again on their own: nothing is said about them.
+    function requestFailed(event, message) {
+        const verb = event.detail.requestConfig?.verb;
+        if (verb === 'get' && event.detail.target?.id !== 'transaction-results') {
+            return;
+        }
+        if (verb !== 'get') {
+            event.detail.elt.closest?.('form')?.reset();
+        }
+        document.dispatchEvent(new CustomEvent('toast', { detail: { message, isError: true } }));
+    }
+
+    document.addEventListener('htmx:responseError', (event) =>
+        requestFailed(event, 'Не вдалося: сервер відповів помилкою. Оновіть сторінку й спробуйте ще раз.'));
+    document.addEventListener('htmx:sendError', (event) =>
+        requestFailed(event, 'Немає зв’язку із сервером. Перевірте мережу й спробуйте ще раз.'));
+
     // A change in a row brings the list back drawn anew. htmx puts the keyboard back on a field with
     // the same id; when that field is gone (a button that disappeared, a row that left the list),
     // it goes to the row's category or to the title of the results.

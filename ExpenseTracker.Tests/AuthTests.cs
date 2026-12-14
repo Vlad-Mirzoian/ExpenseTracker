@@ -119,6 +119,23 @@ public sealed class AuthTests(AppFixture fixture) : AppTestBase(fixture), IClass
     }
 
     [Fact]
+    public async Task After_the_session_ends_htmx_reloads_the_page_instead_of_showing_the_sign_in_page_in_a_part()
+    {
+        var user = await SignUpAsync();
+        await user.Client.PostAsync("/Auth/Logout");
+
+        // The sync status asks on its own; the reloaded page then goes to the sign-in page.
+        var poll = await user.Client.GetAsHtmxAsync("/?handler=SyncStatus&waited=true");
+        Assert.Equal(HttpStatusCode.Unauthorized, poll.Status);
+        Assert.Equal("true", poll.Htmx["HX-Refresh"]);
+        Assert.Empty(poll.Text.Trim());
+
+        var page = await user.Client.GetAsync("/?period=all");
+        Assert.Equal(HttpStatusCode.Redirect, page.Status);
+        Assert.StartsWith("/Auth/Login", page.RedirectPath);
+    }
+
+    [Fact]
     public async Task Sign_out_needs_a_POST_with_an_antiforgery_token()
     {
         var user = await SignUpAsync();
