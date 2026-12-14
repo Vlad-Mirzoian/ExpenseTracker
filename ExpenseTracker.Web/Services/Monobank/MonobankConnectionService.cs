@@ -271,8 +271,11 @@ public sealed class MonobankConnectionService(
             ? counted.Min(a => a.SyncedUntil)
             : null;
         var monthsLoaded = counted.Count == 0 ? 0 : counted.Min(a => MonthsLoaded(a, now, historyMonths));
+        // An account that waits after failures is not touched before its time, so it is not
+        // waited for: its error shows, and the user may ask for an update again.
         var refreshPending = connection.RefreshRequestedAt is { } refresh
-                             && counted.Any(a => a.SyncedUntil is null || a.SyncedUntil < refresh);
+                             && counted.Any(a => (a.SyncedUntil is null || a.SyncedUntil < refresh)
+                                                 && (a.RetryAt is null || a.RetryAt <= now));
 
         var accountError = counted.FirstOrDefault(a => a.LastError is not null) is { } failing
             ? $"{failing.Title}: {failing.LastError}"

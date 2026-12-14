@@ -486,6 +486,66 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
     }
 
     [Fact]
+    public async Task An_account_whose_operations_cannot_be_saved_waits_longer_after_each_failure()
+    {
+        FakeMonobankAccount broken = null!;
+        var user = await SignUpAsync(bank: b => broken = b.AddCard(type: "white"));
+        broken.AddOperation(Now - TimeSpan.FromHours(1), -10_00, description: "Не зберегти");
+        // The database refuses this operation, as it would a value it cannot store.
+        await App.WithDbAsync(db => db.Database.ExecuteSqlRawAsync("""
+            CREATE FUNCTION refuse_operation() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NEW."Description" = 'Не зберегти' THEN RAISE EXCEPTION 'refused'; END IF;
+                RETURN NEW;
+            END $$;
+            CREATE TRIGGER refuse_operation BEFORE INSERT ON "Transactions" FOR EACH ROW EXECUTE FUNCTION refuse_operation();
+            """));
+        try
+        {
+            await App.SyncForAsync(TimeSpan.FromMinutes(30));
+
+            // Failures 5 and then 10 minutes apart; the fourth attempt is due 20 minutes after the third.
+            Assert.Equal(3, App.Monobank.RequestsWithToken(user.MonobankToken).Count(r => r.Account == broken.Id));
+            Assert.Equal(3, await App.WithDbAsync(db => db.BankAccounts
+                .Where(a => a.UserId == user.Id && a.ExternalId == broken.Id)
+                .Select(a => a.FailedAttempts)
+                .SingleAsync()));
+        }
+        finally
+        {
+            await App.WithDbAsync(db => db.Database.ExecuteSqlRawAsync(
+                """DROP TRIGGER refuse_operation ON "Transactions"; DROP FUNCTION refuse_operation();"""));
+        }
+    }
+
+    [Fact]
+    public async Task Update_now_does_not_wait_for_an_account_that_waits_after_failures()
+    {
+        FakeMonobankAccount refused = null!;
+        var user = await SignUpAsync(bank: b => refused = b.AddCard(type: "white"));
+        App.Monobank.Override = request => request.RequestUri!.AbsolutePath.Contains(refused.Id, StringComparison.Ordinal)
+            ? FakeMonobank.Error(HttpStatusCode.BadRequest, "Invalid account")
+            : null;
+        try
+        {
+            await App.SyncForAsync(TimeSpan.FromMinutes(20));
+            await user.Client.GetAsync("/");
+            await user.Client.PostAsync("/?handler=Refresh");
+            await App.SyncForAsync(TimeSpan.FromMinutes(2));
+
+            // The other card is updated; the refused one waits for its time and says why.
+            var page = await user.Client.GetAsync("/");
+            Assert.Null(page.MonobankText("refresh-pending"));
+            Assert.NotNull(page.MonobankText("error"));
+            Assert.NotNull(page.Document.QuerySelector("form[action*='handler=Refresh'] button"));
+        }
+        finally
+        {
+            App.Monobank.Override = null;
+        }
+    }
+
+    [Fact]
     public async Task An_account_Monobank_keeps_refusing_waits_longer_and_does_not_hold_up_the_other_accounts()
     {
         FakeMonobankAccount refused = null!;

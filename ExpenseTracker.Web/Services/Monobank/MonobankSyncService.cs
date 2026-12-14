@@ -144,6 +144,8 @@ public sealed class MonobankSyncService(
         connection.NextRequestAt = now + MonobankSchedule.RequestInterval;
         connection.IdleUntil = null;
         var protectedToken = connection.ProtectedToken;
+        // As stored: a step that got its answer clears the count in memory before saving it.
+        var failedBefore = account?.FailedAttempts ?? 0;
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -163,7 +165,7 @@ public sealed class MonobankSyncService(
             if (account is not null)
             {
                 // Probably something in this account's statement: the other accounts go on.
-                var attempts = account.FailedAttempts + 1;
+                var attempts = failedBefore + 1;
                 await db.BankAccounts
                     .Where(a => a.Id == account.Id && a.Connection.ProtectedToken == protectedToken)
                     .ExecuteUpdateAsync(setters => setters
