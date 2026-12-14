@@ -23,6 +23,10 @@ public sealed record SidebarState(
 
 /// <param name="Current">The part of the app on screen, marked in the menu; none when a group or category is.</param>
 /// <param name="Period">The period in view, which the overview and operations links keep.</param>
+/// <summary>The operations a group or a rule would take before it is saved (see _MatchPreview).</summary>
+/// <param name="Count"><c>null</c> while nothing is chosen yet or with a <paramref name="Problem"/>.</param>
+public sealed record MatchPreview(string Label, string WhenNone, int? Count, string? Problem);
+
 public sealed record NavState(Section? Current, IReadOnlyDictionary<string, string>? Period = null);
 
 public static class RouteValues

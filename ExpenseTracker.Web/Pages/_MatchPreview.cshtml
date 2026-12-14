@@ -1,0 +1,14 @@
+﻿@model MatchPreview
+@* How many operations a group or rule being written would take: htmx asks while the fields change. *@
+@if (Model.Problem is { } problem)
+{
+    <span class="text-bad">@problem</span>
+}
+else if (Model.Count is { } count)
+{
+    <span>@Model.Label: <strong class="money text-ink">@count</strong>.</span>
+    @if (count == 0)
+    {
+        <span>@Model.WhenNone</span>
+    }
+}

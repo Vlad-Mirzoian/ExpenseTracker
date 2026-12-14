@@ -14,7 +14,8 @@ namespace ExpenseTracker.Web.Pages;
 /// The operations, filtered by the query string, so that a filtered list can be bookmarked and
 /// shared. With htmx the filters update only the results; without JavaScript the form reloads the
 /// page. A category or a group in the filters also shows where its money went and its months.
-/// POST handlers change an operation and come back to the same list (Post/Redirect/Get).
+/// POST handlers change an operation and come back to the same list: with htmx at once, with a
+/// short message; without it by Post/Redirect/Get.
 /// </summary>
 public sealed class TransactionsModel(
     GroupService groupService,
@@ -88,6 +89,14 @@ public sealed class TransactionsModel(
     /// <summary>After a category was changed by hand: an offer to do the same for similar operations.</summary>
     public RuleSuggestion? Suggestion { get; private set; }
 
+    /// <summary>
+    /// The offer shows in the changed row, where the user is looking, when htmx kept the page in
+    /// place and the row is still in the list. A reloaded page opens at the top, so there it is above the list.
+    /// </summary>
+    public bool SuggestionInRow => Suggestion is { } suggestion
+                                   && Request.IsHtmx()
+                                   && Transactions.Items.Any(t => t.Id == suggestion.TransactionId);
+
     public SidebarState Sidebar { get; private set; } = null!;
 
     /// <summary>The months of the category or group in view.</summary>
@@ -106,6 +115,44 @@ public sealed class TransactionsModel(
     public static string CategoryName(Guid id) => BuiltInCategories.Find(id)?.Name ?? "?";
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
+    {
+        if (await LoadAsync(cancellationToken) is { } notFound)
+        {
+            return notFound;
+        }
+
+        // TempData keeps a Guid as a Guid.
+        if (TempData[SuggestionKey] is Guid transactionId)
+        {
+            Suggestion = await ruleService.SuggestAsync(User.GetUserId(), transactionId, cancellationToken);
+        }
+
+        // The same address gives the whole page or, to htmx, only the results.
+        Response.Headers.Vary = "HX-Request";
+        return Request.IsHtmx() ? Partial("_TransactionResults", this) : Page();
+    }
+
+    public async Task<IActionResult> OnPostChangeTransactionCategoryAsync(
+        Guid transactionId, Guid newCategoryId, CancellationToken cancellationToken)
+    {
+        var result = await transactionService.ChangeCategoryAsync(User.GetUserId(), transactionId, newCategoryId, cancellationToken);
+        return await AfterChangeAsync(result, "Категорію транзакції змінено.", result.Succeeded ? transactionId : null, cancellationToken);
+    }
+
+    public async Task<IActionResult> OnPostResetTransactionCategoryAsync(Guid transactionId, CancellationToken cancellationToken)
+    {
+        var result = await transactionService.ResetCategoryAsync(User.GetUserId(), transactionId, cancellationToken);
+        return await AfterChangeAsync(result, "Категорію визначено автоматично.", null, cancellationToken);
+    }
+
+    public async Task<IActionResult> OnPostCreateRuleFromTransactionAsync(Guid transactionId, CancellationToken cancellationToken)
+    {
+        var change = await ruleService.CreateFromTransactionAsync(User.GetUserId(), transactionId, cancellationToken);
+        return await AfterChangeAsync(change.Result, $"Правило збережено. Оновлено операцій: {change.Recategorized}.", null, cancellationToken);
+    }
+
+    /// <summary>The list with the filters of the request; <c>NotFound</c> for a group or category that does not exist.</summary>
+    private async Task<IActionResult?> LoadAsync(CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
         Groups = await groupService.ListAsync(userId, cancellationToken);
@@ -148,39 +195,36 @@ public sealed class TransactionsModel(
                 .ToList());
         }
         Sidebar = new SidebarState(Groups, Period, Section.Transactions, CategoryId, GroupId);
+        return null;
+    }
 
-        // TempData keeps a Guid as a Guid.
-        if (TempData[SuggestionKey] is Guid transactionId)
+    /// <summary>
+    /// After a change: to htmx the list as it is now, with the message in a toast; otherwise back
+    /// to the list with the message in TempData. <paramref name="suggestFor"/> is an operation whose
+    /// category was changed by hand, for the offer of a rule.
+    /// </summary>
+    private async Task<IActionResult> AfterChangeAsync(
+        OperationResult result, string successMessage, Guid? suggestFor, CancellationToken cancellationToken)
+    {
+        if (!Request.IsHtmx())
         {
-            Suggestion = await ruleService.SuggestAsync(userId, transactionId, cancellationToken);
+            if (suggestFor is { } changed)
+            {
+                TempData[SuggestionKey] = changed;
+            }
+            return BackToList(result, successMessage);
         }
 
-        // The same address gives the whole page or, to htmx, only the results.
-        Response.Headers.Vary = "HX-Request";
-        return Request.IsHtmx() ? Partial("_TransactionResults", this) : Page();
-    }
-
-    public async Task<IActionResult> OnPostChangeTransactionCategoryAsync(
-        Guid transactionId, Guid newCategoryId, CancellationToken cancellationToken)
-    {
-        var result = await transactionService.ChangeCategoryAsync(User.GetUserId(), transactionId, newCategoryId, cancellationToken);
-        if (result.Succeeded)
+        if (await LoadAsync(cancellationToken) is { } notFound)
         {
-            TempData[SuggestionKey] = transactionId;
+            return notFound;
         }
-        return BackToList(result, "Категорію транзакції змінено.");
-    }
-
-    public async Task<IActionResult> OnPostResetTransactionCategoryAsync(Guid transactionId, CancellationToken cancellationToken)
-    {
-        var result = await transactionService.ResetCategoryAsync(User.GetUserId(), transactionId, cancellationToken);
-        return BackToList(result, "Категорію визначено автоматично.");
-    }
-
-    public async Task<IActionResult> OnPostCreateRuleFromTransactionAsync(Guid transactionId, CancellationToken cancellationToken)
-    {
-        var change = await ruleService.CreateFromTransactionAsync(User.GetUserId(), transactionId, cancellationToken);
-        return BackToList(change.Result, $"Правило збережено. Оновлено операцій: {change.Recategorized}.");
+        if (suggestFor is { } transactionId)
+        {
+            Suggestion = await ruleService.SuggestAsync(User.GetUserId(), transactionId, cancellationToken);
+        }
+        Response.Toast(result.Succeeded ? successMessage : result.Error ?? "Не вдалося зберегти зміну.", isError: !result.Succeeded);
+        return Partial("_TransactionResults", this);
     }
 
     /// <summary>The query that shows this list again, on page <paramref name="pageNumber"/>.</summary>

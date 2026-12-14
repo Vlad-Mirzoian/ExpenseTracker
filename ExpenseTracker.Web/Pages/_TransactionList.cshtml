@@ -22,11 +22,14 @@
 }
 else
 {
-    <ul class="divide-y divide-rule overflow-hidden rounded-xl border border-rule bg-surface">
+    @* With htmx the forms of a row send it without leaving the page, and the list comes back in
+       place (see TransactionsModel.AfterChangeAsync); without JavaScript they post as usual. *@
+    <ul class="divide-y divide-rule overflow-hidden rounded-xl border border-rule bg-surface"
+        hx-boost="true" hx-target="#transaction-results" hx-swap="innerHTML show:none" hx-push-url="false">
         @foreach (var transaction in view.Items)
         {
             var groups = Model.Groups.Where(g => g.Matches(transaction.CategoryId, transaction.SearchText)).ToList();
-            <li class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
+            <li id="transaction-@transaction.Id" class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 px-4 py-4 sm:px-5" data-transaction>
                 <div class="min-w-0">
                     <p class="break-words font-medium" data-description>@(string.IsNullOrWhiteSpace(transaction.Description) ? "Без опису" : transaction.Description)</p>
                     <p class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-muted">
@@ -60,13 +63,17 @@ else
                     }
                     else if (transaction.CategoryRuleId is not null)
                     {
-                        <a asp-page="/Rules" class="link text-sm" data-mark="rule">за правилом</a>
+                        <a asp-page="/Rules" class="link text-sm" data-mark="rule" hx-boost="false">за правилом</a>
                     }
                     @foreach (var group in groups)
                     {
                         <span class="badge" title="Група">@group.Name</span>
                     }
                 </div>
+                @if (Model.SuggestionInRow && Model.Suggestion!.TransactionId == transaction.Id)
+                {
+                    <partial name="_RuleSuggestion" view-data="@(new ViewDataDictionary(ViewData) { ["InRow"] = true })" />
+                }
             </li>
         }
     </ul>

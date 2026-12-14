@@ -19,6 +19,10 @@
     {
         <label for="@prefix-group-name" class="field-label">Назва групи</label>
         <input id="@prefix-group-name" name="name" type="text" required maxlength="@Group.NameMaxLength" class="field" placeholder="Наприклад, «Їжа» або «Авто»" />
+        @* htmx sends the categories and keywords (not the whole form: no token in the address) and
+           shows how many operations the group would take. app.js asks again when it fills the dialog. *@
+        <div data-group-match hx-get="@Url.Page("/Groups", "Preview")" hx-include="this" hx-trigger="input delay:300ms"
+             hx-target="#@prefix-group-preview" hx-swap="innerHTML" hx-sync="this:replace">
         <fieldset class="mt-5">
             <legend class="field-label">Категорії</legend>
             <div class="grid max-h-48 grid-cols-1 gap-x-4 overflow-y-auto rounded-lg border border-line px-3 py-2 sm:grid-cols-2">
@@ -36,6 +40,8 @@
         <p id="@prefix-group-keywords-help" class="mt-1 text-sm text-muted">
             По одному в рядку. До групи потрапить операція, в описі чи отримувачі якої є одне з них, навіть з іншої категорії.
         </p>
+        </div>
+        <p id="@prefix-group-preview" class="mt-4 min-h-5 text-sm text-muted" aria-live="polite" data-group-preview></p>
     }
 }
 

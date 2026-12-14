@@ -9,13 +9,21 @@
     @* The rest of the page follows the new filters: the title, the status read out by screen
        readers, and the links that keep the period (side menu, «Скинути фільтри»). *@
     <title>@Model.Heading · Трекер витрат</title>
-    <span hx-swap-oob="innerHTML:#results-status">Знайдено операцій: @view.TotalCount.</span>
+    @if (HttpMethods.IsGet(Context.Request.Method))
+    {
+        @* After a change the toast speaks instead. *@
+        <span hx-swap-oob="innerHTML:#results-status">Знайдено операцій: @view.TotalCount.</span>
+    }
     <partial name="_Sidebar" model="Model.Sidebar" view-data="@(new ViewDataDictionary(ViewData) { ["SwapOutOfBand"] = true })" />
     <partial name="_ResetFilters" view-data="@(new ViewDataDictionary(ViewData) { ["SwapOutOfBand"] = true })" />
 }
-<partial name="_RuleSuggestion" />
+@if (!Model.SuggestionInRow)
+{
+    <partial name="_RuleSuggestion" />
+}
 <div class="mb-6">
-    <h2 class="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xl font-semibold" data-results-title>
+    @* Focusable for app.js: the keyboard comes here when the changed row left the list. *@
+    <h2 class="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xl font-semibold" data-results-title tabindex="-1">
         <span>@Model.Heading</span>
         @if (Model.Group is not null)
         {

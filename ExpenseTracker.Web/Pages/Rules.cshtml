@@ -36,6 +36,11 @@
                 </select>
             </div>
             <p class="text-sm text-muted sm:col-span-3">«Містить» шукає також в імені отримувача переказу.</p>
+            @* htmx sends the text and the condition (not the whole form: no token in the address) as
+               they change, and shows how many operations they take. *@
+            <p id="rule-preview" class="min-h-5 text-sm text-muted sm:col-span-3" aria-live="polite" data-rule-preview
+               hx-get="@Url.Page("/Rules", "Preview")" hx-include="#rule-text, #rule-match"
+               hx-trigger="input delay:300ms from:#rule-text, change from:#rule-match" hx-sync="this:replace"></p>
             <button type="submit" class="btn btn-primary sm:col-span-3 sm:justify-self-start">Додати правило</button>
         </form>
     </section>

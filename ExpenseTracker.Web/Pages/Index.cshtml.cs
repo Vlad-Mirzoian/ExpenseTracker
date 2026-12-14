@@ -42,6 +42,9 @@ public sealed class IndexModel(
     /// <summary>The background sync state; <c>null</c> without a Monobank connection.</summary>
     public MonobankStatus? Monobank { get; private set; }
 
+    /// <summary>The page waited for data that has come since: the numbers on it are old.</summary>
+    public bool SyncFinished { get; private set; }
+
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
         // Monobank is never called here: the background sync keeps the data fresh.
@@ -57,6 +60,17 @@ public sealed class IndexModel(
                 .ToList());
         }
         return Page();
+    }
+
+    /// <summary>
+    /// For htmx, every 30 seconds while data is on its way (see _SyncStatus): the sync state again.
+    /// <paramref name="waited"/> says the page shows the state from before.
+    /// </summary>
+    public async Task<IActionResult> OnGetSyncStatusAsync(bool waited, CancellationToken cancellationToken)
+    {
+        Monobank = await monobank.GetStatusAsync(User.GetUserId(), cancellationToken);
+        SyncFinished = waited && Monobank is { InProgress: false, TokenInvalid: false };
+        return Partial("_SyncStatus", this);
     }
 
     /// <summary>The operations of the period, filtered by <paramref name="extra"/>.</summary>

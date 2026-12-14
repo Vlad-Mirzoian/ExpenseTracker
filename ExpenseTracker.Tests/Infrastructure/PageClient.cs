@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Text.Json;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
 
@@ -69,13 +70,22 @@ public sealed class PageClient(HttpClient http)
         {
             antiforgeryToken = token;
         }
-        return new PageResult(response.StatusCode, response.Headers.Location, document, [.. response.Headers.Vary]);
+        var trigger = response.Headers.TryGetValues("HX-Trigger", out var values) ? values.Single() : null;
+        return new PageResult(response.StatusCode, response.Headers.Location, document, [.. response.Headers.Vary], trigger);
     }
 }
 
 /// <param name="Vary">The request headers the answer depends on.</param>
-public sealed record PageResult(HttpStatusCode Status, Uri? Location, IHtmlDocument Document, IReadOnlyList<string> Vary)
+/// <param name="Trigger">The events htmx raises once it has the answer (the HX-Trigger header).</param>
+public sealed record PageResult(HttpStatusCode Status, Uri? Location, IHtmlDocument Document, IReadOnlyList<string> Vary, string? Trigger = null)
 {
+    /// <summary>The message htmx shows after a change (see Htmx.Toast).</summary>
+    public (string Message, bool IsError)? Toast => Trigger is null
+        ? null
+        : JsonDocument.Parse(Trigger).RootElement.TryGetProperty("toast", out var toast)
+            ? (toast.GetProperty("message").GetString()!, toast.GetProperty("isError").GetBoolean())
+            : null;
+
     /// <summary>The redirect target as a path with query, e.g. <c>/Transactions?period=all&amp;categoryId=...</c>.</summary>
     public string? RedirectPath => Location switch
     {

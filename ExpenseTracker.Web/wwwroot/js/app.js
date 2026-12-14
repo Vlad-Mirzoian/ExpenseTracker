@@ -59,6 +59,12 @@
             returnUrl.value = window.location.pathname + window.location.search;
         }
         fill?.(dialog);
+        // The count of a group's operations follows the fields; ask for it as they are now.
+        const preview = dialog.querySelector('[data-group-preview]');
+        if (preview) {
+            preview.textContent = '';
+            dialog.querySelector('[data-group-match]')?.dispatchEvent(new Event('input', { bubbles: true }));
+        }
         dialog.showModal();
     }
 
@@ -130,6 +136,40 @@
 
     document.addEventListener('input', syncPeriod, true);
     document.addEventListener('change', syncPeriod, true);
+
+    // Short messages after a change made without reloading the page: the server names them in
+    // the HX-Trigger header (see Htmx.Toast). The region is a polite live region, so they are read out.
+    document.addEventListener('toast', (event) => {
+        const region = document.getElementById('toasts');
+        if (!region || !event.detail?.message) {
+            return;
+        }
+        const toast = document.createElement('p');
+        toast.className = 'toast';
+        toast.dataset.tone = event.detail.isError ? 'bad' : 'good';
+        toast.textContent = event.detail.message;
+        region.append(toast);
+        setTimeout(() => toast.remove(), 6000);
+    });
+
+    // A change in a row brings the list back drawn anew. htmx puts the keyboard back on a field with
+    // the same id; when that field is gone (a button that disappeared, a row that left the list),
+    // it goes to the row's category or to the title of the results.
+    let changedRow = null;
+    document.addEventListener('htmx:beforeRequest', (event) => {
+        changedRow = event.detail.elt.closest?.('[data-transaction]')?.id ?? null;
+    });
+    document.addEventListener('htmx:afterSettle', (event) => {
+        if (!changedRow || event.detail.target?.id !== 'transaction-results') {
+            return;
+        }
+        const row = document.getElementById(changedRow);
+        changedRow = null;
+        if (document.activeElement && document.activeElement !== document.body) {
+            return;
+        }
+        (row?.querySelector('select') ?? document.querySelector('[data-results-title]'))?.focus({ preventScroll: true });
+    });
 
     // Filters left empty stay out of the address that htmx requests and shows.
     document.addEventListener('htmx:configRequest', (event) => {

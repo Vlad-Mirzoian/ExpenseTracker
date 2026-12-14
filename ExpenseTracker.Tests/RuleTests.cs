@@ -231,4 +231,31 @@ public sealed class RuleTests(AppFixture fixture) : AppTestBase(fixture), IClass
         var transaction = await TransactionAsync(transactionId);
         return (transaction.CategoryId, transaction.CategoryRuleId);
     }
+
+    [Fact]
+    public async Task The_form_counts_the_operations_a_rule_would_take()
+    {
+        var user = await SignUpAsync();
+        var stranger = await SignUpAsync();
+        var chosenByHand = NewTransaction(user.Id, Supermarkets, -10m, "АТБ");
+        chosenByHand.IsManuallyCategorized = true;
+        await AddTransactionsAsync(
+            NewTransaction(user.Id, Supermarkets, -80m, "АТБ"),
+            NewTransaction(user.Id, Supermarkets, -40m, "АТБ-Маркет"),
+            NewTransaction(user.Id, Transfers, -300m, "Переказ", counterName: "Атб Логістик"),
+            chosenByHand,
+            NewTransaction(stranger.Id, Supermarkets, -5m, "АТБ"));
+
+        Assert.Equal("Підходить операцій: 3.", await PreviewAsync(user, "атб", "Contains"));
+        Assert.Equal("Підходить операцій: 1.", await PreviewAsync(user, "АТБ", "Equals"));
+        Assert.Equal("Підходить операцій: 0. Правило спрацює для нових.", await PreviewAsync(user, "novus", "Contains"));
+        Assert.Equal("Для умови «містить» потрібно щонайменше 2 літери чи цифри.", await PreviewAsync(user, "а", "Contains"));
+        Assert.Equal("", await PreviewAsync(user, "  ", "Contains"));
+    }
+
+    private static async Task<string> PreviewAsync(TestUser user, string text, string match)
+    {
+        var part = await user.Client.GetAsHtmxAsync($"/Rules?handler=Preview&text={Uri.EscapeDataString(text)}&match={match}");
+        return string.Join(' ', part.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
 }

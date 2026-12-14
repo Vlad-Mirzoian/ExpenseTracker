@@ -20,6 +20,14 @@ public sealed class RulesModel(RuleService ruleService) : PageModel
         Rules = await ruleService.ListAsync(User.GetUserId(), cancellationToken);
 
     /// <param name="match">Null when the form sent something else than a known condition.</param>
+    /// <summary>For the form, while the user types: how many operations the rule would take.</summary>
+    public async Task<IActionResult> OnGetPreviewAsync(string? text, RuleMatch? match, CancellationToken cancellationToken)
+    {
+        var (count, problem) = await ruleService.PreviewAsync(User.GetUserId(), text, match, cancellationToken);
+        return Partial("_MatchPreview", new MatchPreview(
+            "Підходить операцій", "Правило спрацює для нових.", count, problem));
+    }
+
     public async Task<IActionResult> OnPostCreateAsync(string? text, RuleMatch? match, Guid categoryId, CancellationToken cancellationToken)
     {
         var change = await ruleService.CreateAsync(User.GetUserId(), text, match, categoryId, cancellationToken);

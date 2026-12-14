@@ -613,4 +613,28 @@ public sealed class MonobankSyncTests(AppFixture fixture) : AppTestBase(fixture)
         var overview = await App.WithServiceAsync<TransactionService, Overview>(s => s.GetOverviewAsync(user.Id, AllTime(), []));
         return (overview.Totals.Expenses, overview.Totals.Income);
     }
+
+    [Fact]
+    public async Task While_data_is_on_its_way_the_status_asks_again_and_then_offers_the_new_data()
+    {
+        var user = await SignUpAsync(bank: b => b.Card.AddOperation(Now - TimeSpan.FromDays(40), -100_00));
+
+        var status = (await user.Client.GetAsync("/")).Document.GetElementById("sync-status")!;
+        Assert.Equal("every 30s", status.GetAttribute("hx-trigger"));
+        var poll = status.GetAttribute("hx-get")!;
+        Assert.Contains("handler=SyncStatus", poll);
+
+        var still = await user.Client.GetAsHtmxAsync(poll);
+        Assert.Equal("every 30s", still.Document.GetElementById("sync-status")?.GetAttribute("hx-trigger"));
+        Assert.Null(still.MonobankText("fresh"));
+
+        await App.SyncForAsync(TimeSpan.FromMinutes(25));
+
+        var done = await user.Client.GetAsHtmxAsync(poll);
+        Assert.Null(done.Document.GetElementById("sync-status")!.GetAttribute("hx-trigger"));
+        Assert.Equal("Є нові дані. Показати", done.MonobankText("fresh"));
+        var page = await user.Client.GetAsync("/");
+        Assert.Null(page.Document.GetElementById("sync-status")!.GetAttribute("hx-get"));
+        Assert.Null(page.MonobankText("fresh"));
+    }
 }

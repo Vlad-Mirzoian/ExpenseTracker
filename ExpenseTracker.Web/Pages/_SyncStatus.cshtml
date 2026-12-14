@@ -1,49 +1,61 @@
 ﻿@model IndexModel
-@* How fresh the data is, and what to do when Monobank stopped answering. *@
+@* How fresh the data is, and what to do when Monobank stopped answering. While data is on its way
+   htmx asks for this part again every 30 seconds (IndexModel.OnGetSyncStatusAsync); without
+   JavaScript the page shows the state it was loaded with. *@
 @{
     var status = Model.Monobank;
+    var poll = status is { InProgress: true }
+        ? Url.Page("/Index", "SyncStatus", Model.Period.RouteValues.With(("waited", "true")))
+        : null;
 }
 @if (status is not null)
 {
-    @if (status.TokenInvalid)
-    {
-        <div role="alert" data-monobank="token-invalid" class="mb-6 rounded-lg border border-bad/30 bg-bad-soft px-4 py-3 text-ink">
-            <p class="font-medium text-bad">@(status.LastError ?? "Monobank не приймає токен.")</p>
-            <p class="mt-1">
-                Нові операції не завантажуються, показано збережені дані.
-                <a asp-page="/Account/Settings" asp-fragment="monobank" class="link">Вказати новий токен</a>
-            </p>
-        </div>
-    }
-    else if (status.LastError is not null)
-    {
-        <div role="status" data-monobank="error" class="mb-6 rounded-lg border border-warn/30 bg-warn-soft px-4 py-3">
-            @status.LastError Показано збережені дані.
-        </div>
-    }
+    <div id="sync-status" hx-get="@poll" hx-trigger="@(poll is null ? null : "every 30s")" hx-swap="outerHTML">
+        @if (status.TokenInvalid)
+        {
+            <div role="alert" data-monobank="token-invalid" class="mb-6 rounded-lg border border-bad/30 bg-bad-soft px-4 py-3 text-ink">
+                <p class="font-medium text-bad">@(status.LastError ?? "Monobank не приймає токен.")</p>
+                <p class="mt-1">
+                    Нові операції не завантажуються, показано збережені дані.
+                    <a asp-page="/Account/Settings" asp-fragment="monobank" class="link">Вказати новий токен</a>
+                </p>
+            </div>
+        }
+        else if (status.LastError is not null)
+        {
+            <div role="status" data-monobank="error" class="mb-6 rounded-lg border border-warn/30 bg-warn-soft px-4 py-3">
+                @status.LastError Показано збережені дані.
+            </div>
+        }
 
-    <div data-monobank="status" class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
-        @if (!status.HasAccountsInStats)
-        {
-            <span>Жоден рахунок не враховується в статистиці. <a asp-page="/Account/Settings" asp-fragment="monobank" class="link">Вибрати рахунки</a></span>
-        }
-        else
-        {
-            <span>@(status.UpdatedAt is { } updatedAt ? $"Оновлено {Display.DateTime(updatedAt)}" : "Перше завантаження з Monobank триває")</span>
-            @if (status.LoadingHistory)
+        <div data-monobank="status" class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+            @if (!status.HasAccountsInStats)
             {
-                <span data-monobank="history">Завантажуємо історію: @status.HistoryMonthsLoaded з @status.HistoryMonths міс.</span>
+                <span>Жоден рахунок не враховується в статистиці. <a asp-page="/Account/Settings" asp-fragment="monobank" class="link">Вибрати рахунки</a></span>
             }
-            @if (status.RefreshExpectedAt is { } expectedAt)
+            else
             {
-                <span data-monobank="refresh-pending">Оновлення заплановано, близько @Display.Time(expectedAt)</span>
+                <span>@(status.UpdatedAt is { } updatedAt ? $"Оновлено {Display.DateTime(updatedAt)}" : "Перше завантаження з Monobank триває")</span>
+                @if (Model.SyncFinished)
+                {
+                    @* An empty link opens the same address: the page with the new data. *@
+                    <span data-monobank="fresh">Є нові дані. <a href="" class="link">Показати</a></span>
+                }
+                @if (status.LoadingHistory)
+                {
+                    <span data-monobank="history">Завантажуємо історію: @status.HistoryMonthsLoaded з @status.HistoryMonths міс.</span>
+                }
+                @if (status.RefreshExpectedAt is { } expectedAt)
+                {
+                    <span data-monobank="refresh-pending">Оновлення заплановано, близько @Display.Time(expectedAt)</span>
+                }
+                else if (!status.TokenInvalid)
+                {
+                    <form method="post" asp-page="/Index" asp-page-handler="Refresh" asp-all-route-data="Model.Period.RouteValues.With()">
+                        <button type="submit" class="btn btn-quiet -ml-2 text-sm">Оновити зараз</button>
+                    </form>
+                }
             }
-            else if (!status.TokenInvalid)
-            {
-                <form method="post" asp-page="/Index" asp-page-handler="Refresh" asp-all-route-data="Model.Period.RouteValues.With()">
-                    <button type="submit" class="btn btn-quiet -ml-2 text-sm">Оновити зараз</button>
-                </form>
-            }
-        }
+        </div>
     </div>
 }

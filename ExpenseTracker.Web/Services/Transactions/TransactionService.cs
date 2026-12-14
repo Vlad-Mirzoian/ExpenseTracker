@@ -198,6 +198,10 @@ public sealed class TransactionService(AppDbContext db, CategorizationService ca
         return new TransactionPage(items, pageNumber, query.PageSize, totalCount, totals, merchants, months);
     }
 
+    /// <summary>The counted operations of a group over the whole history, e.g. one not saved yet.</summary>
+    public Task<int> CountAsync(Guid userId, GroupItem group, CancellationToken cancellationToken = default) =>
+        Counted(userId).Where(group.Filter()).CountAsync(cancellationToken);
+
     /// <summary>The accounts counted in the statistics, for the account filter.</summary>
     public async Task<IReadOnlyList<AccountOption>> CountedAccountsAsync(Guid userId, CancellationToken cancellationToken = default) =>
         await db.BankAccounts

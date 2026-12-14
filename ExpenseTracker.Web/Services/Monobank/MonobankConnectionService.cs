@@ -20,7 +20,12 @@ public sealed record MonobankStatus(
     bool LoadingHistory,
     int HistoryMonthsLoaded,
     int HistoryMonths,
-    DateTimeOffset? RefreshExpectedAt);
+    DateTimeOffset? RefreshExpectedAt)
+{
+    /// <summary>Data is on its way: the first fetch, the history or a requested update.</summary>
+    public bool InProgress => !TokenInvalid && HasAccountsInStats
+                              && (UpdatedAt is null || LoadingHistory || RefreshExpectedAt is not null);
+}
 
 public sealed record AccountView(Guid Id, string Title, BankAccountKind Kind, bool IncludeInStats, bool CanCountInStats, bool IsActive);
 

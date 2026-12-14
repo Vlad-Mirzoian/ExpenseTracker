@@ -194,4 +194,28 @@ public sealed class GroupTests(AppFixture fixture) : AppTestBase(fixture), IClas
 
     private static List<string> Descriptions(PageResult page) =>
         page.Document.QuerySelectorAll("[data-description]").Select(p => p.TextContent.Trim()).ToList();
+
+    [Fact]
+    public async Task The_dialog_counts_the_operations_a_group_would_have()
+    {
+        var user = await SignUpAsync();
+        var stranger = await SignUpAsync();
+        await AddTransactionsAsync(
+            NewTransaction(user.Id, Cafes, -60m, "Lavazza"),
+            NewTransaction(user.Id, Cafes, -50m, "Aroma Kava", TimeSpan.FromDays(400)),
+            NewTransaction(user.Id, Transfers, -300m, "Переказ", counterName: "Uklon Driver"),
+            NewTransaction(user.Id, Supermarkets, -80m, "АТБ"),
+            NewTransaction(stranger.Id, Cafes, -5m, "Lavazza"));
+
+        Assert.Equal("До групи потрапить операцій за весь час: 3.", await PreviewAsync(user, $"categoryIds={Cafes}&keywords=Uklon"));
+        Assert.Equal("До групи потрапить операцій за весь час: 0. Нові потраплять, щойно з’являться.", await PreviewAsync(user, "keywords=novus"));
+        Assert.Equal("Ключове слово «a» закоротке: потрібно щонайменше 2 літери чи цифри.", await PreviewAsync(user, "keywords=a"));
+        Assert.Equal("", await PreviewAsync(user, "keywords="));
+    }
+
+    private static async Task<string> PreviewAsync(TestUser user, string query)
+    {
+        var part = await user.Client.GetAsHtmxAsync($"/Groups?handler=Preview&{query}");
+        return string.Join(' ', part.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
 }

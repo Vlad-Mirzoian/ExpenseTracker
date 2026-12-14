@@ -120,6 +120,24 @@ public sealed class GroupService(AppDbContext db)
     }
 
     /// <summary>
+    /// The group that the dialog fields describe, to count its operations before it is saved.
+    /// <c>Group</c> is <c>null</c> while nothing is chosen or the fields cannot make a group
+    /// (<c>Problem</c> says why). The name is not needed.
+    /// </summary>
+    public static (GroupItem? Group, string? Problem) Draft(IEnumerable<Guid>? categoryIds, string? keywords)
+    {
+        var ids = (categoryIds ?? []).ToList();
+        if (ids.Count == 0 && string.IsNullOrWhiteSpace(keywords))
+        {
+            return (null, null);
+        }
+        var (input, error) = Validate("—", ids, keywords);
+        return error is null
+            ? (new GroupItem(Guid.Empty, input.Name, input.CategoryIds, input.Keywords), null)
+            : (null, error);
+    }
+
+    /// <summary>
     /// Splits keywords by lines and commas and normalizes them; duplicates are dropped.
     /// </summary>
     public static (string[] Keywords, string? Error) ParseKeywords(string? text)

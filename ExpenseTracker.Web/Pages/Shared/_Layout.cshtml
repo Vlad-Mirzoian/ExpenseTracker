@@ -95,6 +95,8 @@
         </main>
     }
     <script src="~/js/app.js" asp-append-version="true"></script>
+    @* Messages after changes made without reloading the page (see wwwroot/js/app.js). *@
+    <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -168,7 +168,37 @@ public sealed class RuleService(AppDbContext db, CategorizationService categoriz
         return similar == 0 ? null : new RuleSuggestion(transactionId, transaction.Description, transaction.CategoryId, similar);
     }
 
-    private static string? Validate(string text, string pattern, RuleMatch match, Guid categoryId)
+    /// <summary>
+    /// The operations a rule with this text would take, before it is saved: all the user's
+    /// operations but those categorized by hand. <c>Count</c> is <c>null</c> while there is no text
+    /// yet or the text cannot make a rule (<c>Problem</c> says why).
+    /// </summary>
+    public async Task<(int? Count, string? Problem)> PreviewAsync(
+        Guid userId, string? text, RuleMatch? match, CancellationToken cancellationToken = default)
+    {
+        var trimmed = text?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0 || match is not { } knownMatch || !Enum.IsDefined(knownMatch))
+        {
+            return (null, null);
+        }
+        var pattern = MerchantText.Normalize(trimmed);
+        if (ValidateText(trimmed, pattern, knownMatch) is { } problem)
+        {
+            return (null, problem);
+        }
+
+        var transactions = db.Transactions.Where(t => t.UserId == userId && !t.IsManuallyCategorized);
+        transactions = knownMatch == RuleMatch.Equals
+            ? transactions.Where(t => t.MerchantKey == pattern)
+            : transactions.Where(t => t.SearchText.Contains(pattern));
+        return (await transactions.CountAsync(cancellationToken), null);
+    }
+
+    private static string? Validate(string text, string pattern, RuleMatch match, Guid categoryId) =>
+        ValidateText(text, pattern, match)
+        ?? (BuiltInCategories.Find(categoryId) is null ? "Вибрано недійсну категорію." : null);
+
+    private static string? ValidateText(string text, string pattern, RuleMatch match)
     {
         if (pattern.Length == 0)
         {
@@ -179,11 +209,9 @@ public sealed class RuleService(AppDbContext db, CategorizationService categoriz
             return "Для умови «містить» потрібно щонайменше 2 літери чи цифри.";
         }
         // Normalization may make text longer (e.g. «㎏» becomes «kg»), and the pattern is stored too.
-        if (text.Length > CategoryRule.TextMaxLength || pattern.Length > CategoryRule.TextMaxLength)
-        {
-            return $"Текст правила має бути не довшим за {CategoryRule.TextMaxLength} символів.";
-        }
-        return BuiltInCategories.Find(categoryId) is null ? "Вибрано недійсну категорію." : null;
+        return text.Length > CategoryRule.TextMaxLength || pattern.Length > CategoryRule.TextMaxLength
+            ? $"Текст правила має бути не довшим за {CategoryRule.TextMaxLength} символів."
+            : null;
     }
 
     private async Task<string?> LimitErrorAsync(Guid userId, CancellationToken cancellationToken) =>

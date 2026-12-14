@@ -1,6 +1,7 @@
 ﻿using ExpenseTracker.Web.Identity;
 using ExpenseTracker.Web.Services;
 using ExpenseTracker.Web.Services.Groups;
+using ExpenseTracker.Web.Services.Transactions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.WebUtilities;
@@ -11,9 +12,18 @@ namespace ExpenseTracker.Web.Pages;
 /// Creates, changes and deletes groups from the dialogs of any page, then goes back to that page
 /// (Post/Redirect/Get) with a message in TempData. There is nothing to show here.
 /// </summary>
-public sealed class GroupsModel(GroupService groupService) : PageModel
+public sealed class GroupsModel(GroupService groupService, TransactionService transactionService) : PageModel
 {
     public IActionResult OnGet() => RedirectToPage("/Index");
+
+    /// <summary>For the dialogs, while the user chooses: how many operations the group would have.</summary>
+    public async Task<IActionResult> OnGetPreviewAsync(List<Guid>? categoryIds, string? keywords, CancellationToken cancellationToken)
+    {
+        var (group, problem) = GroupService.Draft(categoryIds, keywords);
+        var count = group is null ? (int?)null : await transactionService.CountAsync(User.GetUserId(), group, cancellationToken);
+        return Partial("_MatchPreview", new MatchPreview(
+            "До групи потрапить операцій за весь час", "Нові потраплять, щойно з’являться.", count, problem));
+    }
 
     public async Task<IActionResult> OnPostCreateAsync(
         string? name, List<Guid>? categoryIds, string? keywords, string? returnUrl, CancellationToken cancellationToken)

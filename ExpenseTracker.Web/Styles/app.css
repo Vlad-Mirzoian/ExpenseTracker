@@ -408,6 +408,42 @@
         box-shadow: inset 3px 0 0 var(--color-accent);
         font-weight: 600;
     }
+
+    /* Messages after a change made without reloading: ink on paper turned over, above everything. */
+    .toasts {
+        position: fixed;
+        inset: auto 0 1rem;
+        z-index: 60;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.5rem;
+        padding-inline: 1rem;
+        pointer-events: none;
+    }
+
+    .toast {
+        max-width: 32rem;
+        border-radius: 0.75rem;
+        background: var(--color-ink);
+        padding: 0.75rem 1rem;
+        color: var(--color-paper);
+        font-size: 0.875rem;
+        font-weight: 500;
+        animation: toast-in 180ms ease-out;
+        pointer-events: auto;
+    }
+
+    .toast[data-tone="bad"] {
+        background: var(--color-bad);
+    }
+}
+
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        translate: 0 0.5rem;
+    }
 }
 
 /* The dates of the operation filters show only with «Свої дати» picked. Browsers without :has()
@@ -434,7 +470,8 @@
     opacity: 1;
 }
 
-/* Results being fetched again keep their place, dimmed, instead of flashing. */
-#transaction-results.htmx-request {
+/* Results being fetched again keep their place, dimmed, instead of flashing; so does a row being saved. */
+#transaction-results.htmx-request,
+[data-transaction]:has(form.htmx-request) {
     opacity: 0.6;
 }

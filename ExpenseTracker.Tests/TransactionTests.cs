@@ -79,6 +79,65 @@ public sealed class TransactionTests(AppFixture fixture) : AppTestBase(fixture),
     }
 
     [Fact]
+    public async Task With_htmx_a_new_category_comes_back_in_the_list_with_a_message()
+    {
+        var user = await SignUpAsync();
+        var changed = NewTransaction(user.Id, Supermarkets, -80m, "АТБ");
+        await AddTransactionsAsync(changed, NewTransaction(user.Id, Supermarkets, -40m, "АТБ", TimeSpan.FromDays(2)));
+        await user.Client.GetAsync("/Transactions?period=all");
+
+        var part = await user.Client.PostAsHtmxAsync("/Transactions?period=all&handler=ChangeTransactionCategory",
+            ("transactionId", changed.Id.ToString()), ("newCategoryId", Cafes.ToString()));
+
+        // No redirect: the list as it is now, the message for a toast, the offer of a rule in the row.
+        Assert.Equal(HttpStatusCode.OK, part.Status);
+        Assert.Equal(("Категорію транзакції змінено.", false), part.Toast);
+        var row = part.Document.GetElementById($"transaction-{changed.Id}")!;
+        Assert.Equal(Cafes.ToString(), row.QuerySelector("select option[selected]")?.GetAttribute("value"));
+        Assert.NotNull(row.QuerySelector("[data-mark=manual]"));
+        Assert.Single(part.Document.QuerySelectorAll("[data-rule-suggestion]"));
+        Assert.NotNull(row.QuerySelector("[data-rule-suggestion]"));
+        // The toast speaks; the count of results is not read out again.
+        Assert.Null(part.Document.QuerySelector("[hx-swap-oob='innerHTML:#results-status']"));
+        Assert.Null((await user.Client.GetAsync("/Transactions?period=all")).SuccessMessage);
+    }
+
+    [Fact]
+    public async Task With_htmx_an_operation_moved_out_of_the_filtered_category_leaves_the_list()
+    {
+        var user = await SignUpAsync();
+        var changed = NewTransaction(user.Id, Supermarkets, -80m, "АТБ");
+        await AddTransactionsAsync(changed, NewTransaction(user.Id, Supermarkets, -40m, "АТБ", TimeSpan.FromDays(2)));
+        await user.Client.GetAsync($"/Transactions?period=all&categoryId={Supermarkets}");
+
+        var part = await user.Client.PostAsHtmxAsync($"/Transactions?period=all&categoryId={Supermarkets}&handler=ChangeTransactionCategory",
+            ("transactionId", changed.Id.ToString()), ("newCategoryId", Cafes.ToString()));
+
+        Assert.Null(part.Document.GetElementById($"transaction-{changed.Id}"));
+        Assert.Equal("1", part.Document.QuerySelector("[data-summary] [data-count]")?.TextContent);
+        // The offer stays, above the list.
+        var offer = part.Document.QuerySelector("[data-rule-suggestion]");
+        Assert.NotNull(offer);
+        Assert.Null(offer.Closest("[data-transaction]"));
+    }
+
+    [Fact]
+    public async Task With_htmx_a_failed_change_says_why()
+    {
+        var owner = await SignUpAsync();
+        var stranger = await SignUpAsync();
+        var transaction = NewTransaction(owner.Id, Cafes, -60m);
+        await AddTransactionsAsync(transaction);
+        await stranger.Client.GetAsync("/Transactions");
+
+        var part = await stranger.Client.PostAsHtmxAsync("/Transactions?handler=ChangeTransactionCategory",
+            ("transactionId", transaction.Id.ToString()), ("newCategoryId", Supermarkets.ToString()));
+
+        Assert.Equal(("Транзакцію не знайдено.", true), part.Toast);
+        Assert.Equal(Cafes, (await TransactionAsync(transaction.Id)).CategoryId);
+    }
+
+    [Fact]
     public async Task Only_your_transactions_and_only_existing_categories()
     {
         var owner = await SignUpAsync();

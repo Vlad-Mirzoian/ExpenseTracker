@@ -1,16 +1,24 @@
 ﻿@model TransactionsModel
-@* After a category was changed by hand: offer to move the other operations with the same description too. *@
+@* After a category was changed by hand: offer to move the other operations with the same description
+   too. In the changed row or above the list (see TransactionsModel.SuggestionInRow). *@
+@{
+    var inRow = ViewData["InRow"] is true;
+}
 @if (Model.Suggestion is { } suggestion)
 {
     var description = string.IsNullOrWhiteSpace(suggestion.Description) ? "Без опису" : suggestion.Description;
-    <div data-rule-suggestion class="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-accent/30 bg-accent-soft px-5 py-4">
+    <div data-rule-suggestion
+         class="@(inRow
+                    ? "col-span-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-accent-soft px-4 py-3 text-sm"
+                    : "mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-accent/30 bg-accent-soft px-5 py-4")"
+         hx-boost="true" hx-target="#transaction-results" hx-swap="innerHTML show:none" hx-push-url="false">
         <p class="max-w-prose">
             Операцій «@description» в інших категоріях: <strong>@suggestion.SimilarCount</strong>.
             Перенести всі в «@TransactionsModel.CategoryName(suggestion.CategoryId)» і робити так з новими?
         </p>
         <form method="post" asp-page="/Transactions" asp-page-handler="CreateRuleFromTransaction" asp-all-route-data="Model.RouteValues(Model.Transactions.PageNumber)">
             <input type="hidden" name="transactionId" value="@suggestion.TransactionId" />
-            <button type="submit" class="btn btn-primary">Так, для всіх «@description»</button>
+            <button type="submit" class="btn btn-primary @(inRow ? "py-1.5 text-sm" : null)">Так, для всіх «@description»</button>
         </form>
     </div>
 }
