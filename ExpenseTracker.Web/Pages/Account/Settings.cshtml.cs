@@ -1,7 +1,9 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using ExpenseTracker.Data.Model;
 using ExpenseTracker.Web.Identity;
+using ExpenseTracker.Web.Services.Groups;
 using ExpenseTracker.Web.Services.Monobank;
+using ExpenseTracker.Web.Services.Transactions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -17,7 +19,10 @@ namespace ExpenseTracker.Web.Pages.Account;
 public sealed class SettingsModel(
     UserManager<AppUser> userManager,
     SignInManager<AppUser> signInManager,
-    MonobankConnectionService monobank) : PageModel
+    MonobankConnectionService monobank,
+    TransactionService transactions,
+    GroupService groups,
+    TimeProvider time) : PageModel
 {
     public ChangeLoginInput ChangeLogin { get; set; } = new();
 
@@ -43,6 +48,22 @@ public sealed class SettingsModel(
         {
             Monobank = await monobank.GetSettingsAsync(User.GetUserId(), HttpContext.RequestAborted);
         }
+    }
+
+    /// <summary>
+    /// Every operation of the user as a CSV file, also those the lists leave out: for keeping
+    /// them before disconnecting Monobank or deleting the account.
+    /// </summary>
+    public async Task<IActionResult> OnGetExportAsync(CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+        await TransactionCsv.SendAsync(
+            Response,
+            $"operations-all-{Period.Iso(Kyiv.Today(time))}.csv",
+            transactions.ExportAllAsync(userId),
+            await groups.ListAsync(userId, cancellationToken),
+            cancellationToken);
+        return new EmptyResult();
     }
 
     public async Task<IActionResult> OnPostSaveAccountsAsync(List<Guid>? includedAccountIds, CancellationToken cancellationToken)

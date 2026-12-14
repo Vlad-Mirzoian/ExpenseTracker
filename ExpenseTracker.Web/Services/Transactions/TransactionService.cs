@@ -110,6 +110,7 @@ public sealed record AccountOption(Guid Id, string Title);
 public sealed record ExportRow(
     DateTimeOffset Date,
     string AccountTitle,
+    int AccountCurrencyCode,
     string Description,
     decimal Amount,
     decimal OperationAmount,
@@ -219,10 +220,21 @@ public sealed class TransactionService(AppDbContext db, CategorizationService ca
     /// </summary>
     public IAsyncEnumerable<ExportRow> ExportAsync(Guid userId, TransactionQuery query) =>
         Sort(Within(Filter(Counted(userId), query), query.Period), query.Sort)
-            .Select(t => new ExportRow(
-                t.Date, t.Account.Title, t.Description, t.Amount, t.OperationAmount, t.OperationCurrencyCode,
-                t.CategoryId, t.SearchText, t.MccCode, t.Comment, t.CounterName, t.Hold))
+            .Select(ToExportRow)
             .AsAsyncEnumerable();
+
+    /// <summary>
+    /// Every operation the user has, newest first: also those of accounts that are not counted and
+    /// the transfers between counted ones, which the lists leave out. For keeping the data.
+    /// </summary>
+    public IAsyncEnumerable<ExportRow> ExportAllAsync(Guid userId) =>
+        Sort(db.Transactions.Where(t => t.UserId == userId), TransactionSort.Newest)
+            .Select(ToExportRow)
+            .AsAsyncEnumerable();
+
+    private static readonly System.Linq.Expressions.Expression<Func<Transaction, ExportRow>> ToExportRow = t => new ExportRow(
+        t.Date, t.Account.Title, t.Account.CurrencyCode, t.Description, t.Amount, t.OperationAmount, t.OperationCurrencyCode,
+        t.CategoryId, t.SearchText, t.MccCode, t.Comment, t.CounterName, t.Hold);
 
     /// <summary>The counted operations of a group over the whole history, e.g. one not saved yet.</summary>
     public Task<int> CountAsync(Guid userId, GroupItem group, CancellationToken cancellationToken = default) =>

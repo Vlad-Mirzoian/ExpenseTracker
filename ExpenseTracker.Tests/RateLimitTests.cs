@@ -37,12 +37,15 @@ public sealed class RateLimitTests(RateLimitAppFixture fixture) : AppTestBase(fi
 
         // Settings: 5 password or token checks in 10 minutes; choosing accounts is not counted.
         await user.Client.GetAsync("/Account/Settings");
-        for (var attempt = 1; attempt <= 5; attempt++)
+        for (var attempt = 1; attempt <= 4; attempt++)
         {
             var wrong = await user.Client.PostAsync("/Account/Settings?handler=ChangePassword",
                 ("ChangePassword.CurrentPassword", "wrong-password1"), ("ChangePassword.NewPassword", "NewPassw0rd1"), ("ChangePassword.ConfirmPassword", "NewPassw0rd1"));
             Assert.Equal(HttpStatusCode.OK, wrong.Status);
         }
+        // Razor Pages runs the first of repeated handlers, in any case: it counts all the same.
+        var repeated = await user.Client.PostAsync("/Account/Settings?handler=changetoken&handler=SaveAccounts", ("ChangeToken.NewToken", NewToken()));
+        Assert.Contains("Monobank не прийняв цей токен. Перевірте, що його скопійовано повністю.", repeated.ValidationErrors);
         await AssertTooManyAsync(await user.Client.PostAsync("/Account/Settings?handler=ChangeToken", ("ChangeToken.NewToken", NewToken())));
         var accounts = await user.Client.PostAsync("/Account/Settings?handler=SaveAccounts", ("includedAccountIds", user.CardId.ToString()));
         Assert.Equal(HttpStatusCode.Redirect, accounts.Status);
@@ -55,6 +58,17 @@ public sealed class RateLimitTests(RateLimitAppFixture fixture) : AppTestBase(fi
         Assert.Matches(@"^Спробуйте знову через \d+ хв\.$", page.Document.QuerySelector("h1 + p")?.TextContent.Trim());
         return Task.CompletedTask;
     }
+}
+
+public sealed class ClientKeyTests
+{
+    [Theory]
+    [InlineData("203.0.113.7", "203.0.113.7")]
+    [InlineData("::ffff:203.0.113.7", "203.0.113.7")]
+    [InlineData("2001:db8:1:2:aaaa:bbbb:cccc:dddd", "2001:db8:1:2::/64")]
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:2::/64")]
+    public void Addresses_of_one_client_share_a_limit(string address, string key) =>
+        Assert.Equal(key, ExpenseTracker.Web.Security.RateLimits.ClientKey(IPAddress.Parse(address)));
 }
 
 public sealed class ClosedRegistrationTests(ClosedRegistrationAppFixture fixture) : AppTestBase(fixture), IClassFixture<ClosedRegistrationAppFixture>

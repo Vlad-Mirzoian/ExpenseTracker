@@ -7,7 +7,6 @@ using ExpenseTracker.Web.Services.Rules;
 using ExpenseTracker.Web.Services.Transactions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.Net.Http.Headers;
 
 namespace ExpenseTracker.Web.Pages;
 
@@ -146,11 +145,8 @@ public sealed class TransactionsModel(
         var name = Period.From is { } from
             ? $"operations-{Period.Iso(from)}-{Period.Iso(Period.To)}.csv"
             : $"operations-until-{Period.Iso(Period.To)}.csv";
-        Response.ContentType = TransactionCsv.ContentType;
-        Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment") { FileName = name }.ToString();
-        Response.Headers.CacheControl = "no-store";
-        await TransactionCsv.WriteAsync(
-            Response.Body, transactionService.ExportAsync(User.GetUserId(), Query(pageNumber: 1)), Groups, cancellationToken);
+        await TransactionCsv.SendAsync(
+            Response, name, transactionService.ExportAsync(User.GetUserId(), Query(pageNumber: 1)), Groups, cancellationToken);
         return new EmptyResult();
     }
 

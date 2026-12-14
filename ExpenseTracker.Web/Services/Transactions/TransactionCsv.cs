@@ -3,6 +3,7 @@ using System.Text;
 using ExpenseTracker.Data;
 using ExpenseTracker.Web.Services.Groups;
 using ExpenseTracker.Web.Services.Monobank;
+using Microsoft.Net.Http.Headers;
 
 namespace ExpenseTracker.Web.Services.Transactions;
 
@@ -16,7 +17,7 @@ public static class TransactionCsv
 
     private static readonly string[] Header =
     [
-        "Дата", "Рахунок", "Опис", "Сума, грн", "Сума операції", "Валюта операції",
+        "Дата", "Рахунок", "Опис", "Сума", "Валюта рахунку", "Сума операції", "Валюта операції",
         "Категорія", "Групи", "MCC", "Коментар", "Отримувач", "Очікує проведення",
     ];
 
@@ -25,6 +26,18 @@ public static class TransactionCsv
     // A spreadsheet runs a cell that starts with one of these as a formula. The comment and the
     // counterparty of a transfer are written by whoever sent the money.
     private static readonly char[] FormulaStarts = ['=', '+', '-', '@', '\t', '\r'];
+
+    /// <summary>Sends the operations as a file to download, named <paramref name="fileName"/>.</summary>
+    /// <param name="groups">The user's groups, for the «Групи» column.</param>
+    public static Task SendAsync(
+        HttpResponse response, string fileName, IAsyncEnumerable<ExportRow> rows, IReadOnlyList<GroupItem> groups,
+        CancellationToken cancellationToken)
+    {
+        response.ContentType = ContentType;
+        response.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment") { FileName = fileName }.ToString();
+        response.Headers.CacheControl = "no-store";
+        return WriteAsync(response.Body, rows, groups, cancellationToken);
+    }
 
     /// <param name="groups">The user's groups, for the «Групи» column.</param>
     public static async Task WriteAsync(
@@ -43,6 +56,7 @@ public static class TransactionCsv
                 Text(row.AccountTitle),
                 Text(row.Description),
                 Number(row.Amount),
+                MonobankAccountMapper.CurrencyName(row.AccountCurrencyCode),
                 Number(row.OperationAmount),
                 MonobankAccountMapper.CurrencyName(row.OperationCurrencyCode),
                 BuiltInCategories.Find(row.CategoryId)?.Name ?? string.Empty,

@@ -1,4 +1,6 @@
 ﻿using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
@@ -27,11 +29,11 @@ public static class RateLimits
     public const string SignUp = "sign-up";
     public const string Secrets = "secrets";
 
-    /// <summary>The settings forms that check the password or a token; saving accounts is not limited.</summary>
-    public static readonly IReadOnlySet<string> SecretHandlers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
-        "ChangeToken", "ConnectMonobank", "DisconnectMonobank", "ChangeLogin", "ChangePassword", "DeleteAccount",
-    };
+    /// <summary>
+    /// The one settings form that checks neither the password nor a token. Every other post to the
+    /// settings counts, so that a form added later is limited without being listed here.
+    /// </summary>
+    public const string UnlimitedSettingsHandler = "SaveAccounts";
 
     public static IServiceCollection AddAppRateLimits(this IServiceCollection services)
     {
@@ -51,7 +53,8 @@ public static class RateLimits
             options.AddPolicy(SignIn, context => PerClient(context, 10, TimeSpan.FromMinutes(1)));
             options.AddPolicy(SignUp, context => PerClient(context, 5, TimeSpan.FromMinutes(10)));
             options.AddPolicy(Secrets, context => PerClient(
-                context, 5, TimeSpan.FromMinutes(10), SecretHandlers.Contains(context.Request.Query["handler"].ToString())));
+                context, 5, TimeSpan.FromMinutes(10),
+                !string.Equals(HandlerName(context), UnlimitedSettingsHandler, StringComparison.OrdinalIgnoreCase)));
         });
     }
 
@@ -63,7 +66,39 @@ public static class RateLimits
             return RateLimitPartition.GetNoLimiter(string.Empty);
         }
         return RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            ClientKey(context.Connection.RemoteIpAddress),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = window, QueueLimit = 0 });
     }
+
+    /// <summary>
+    /// Whose attempts these are. An IPv6 client usually has a whole /64 and could take a new
+    /// address for each attempt, so it counts as its /64.
+    /// </summary>
+    public static string ClientKey(IPAddress? address)
+    {
+        if (address is null)
+        {
+            return "unknown";
+        }
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+        if (address.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return address.ToString();
+        }
+        var bytes = address.GetAddressBytes();
+        Array.Clear(bytes, 8, 8);
+        return new IPAddress(bytes) + "/64";
+    }
+
+    /// <summary>
+    /// The handler Razor Pages runs, chosen as it chooses: the route value, otherwise the first
+    /// <c>handler</c> in the query (a repeated key must not slip past the limit).
+    /// </summary>
+    private static string? HandlerName(HttpContext context) =>
+        Convert.ToString(context.GetRouteValue("handler"), CultureInfo.InvariantCulture) is { Length: > 0 } fromRoute
+            ? fromRoute
+            : context.Request.Query["handler"] is { Count: > 0 } values ? values[0] : null;
 }

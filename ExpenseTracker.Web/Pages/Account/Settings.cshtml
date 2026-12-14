@@ -159,6 +159,7 @@
                 <p class="max-w-prose text-sm text-muted">
                     Рахунки й усі завантажені операції буде видалено, разом із категоріями, вибраними вручну.
                     Групи й правила залишаться. Підключити Monobank можна знову: історію буде завантажено заново.
+                    Щоб зберегти операції, спершу <a asp-page-handler="Export" class="link" download>завантажте їх у CSV</a>.
                 </p>
                 <input type="text" value="@User.Identity!.Name" autocomplete="username" hidden readonly />
                 <div>
@@ -173,7 +174,8 @@
             <h3 class="font-serif text-lg font-semibold">Видалити обліковий запис</h3>
             <p class="max-w-prose text-sm text-muted">
                 Обліковий запис, підключення до Monobank, операції, групи й правила буде видалено назавжди.
-                Щоб зберегти операції, спершу <a asp-page="/Transactions" asp-page-handler="Export" class="link" download>завантажте їх у CSV</a>.
+                Щоб зберегти операції, спершу <a asp-page-handler="Export" class="link" download>завантажте їх у CSV</a>:
+                у файлі будуть усі операції, також банок і рахунків, що не враховуються в статистиці.
             </p>
             <input type="text" value="@User.Identity!.Name" autocomplete="username" hidden readonly />
             <div>
