@@ -37,14 +37,20 @@
             barPercentage: 0.85,
         };
 
+        const series = [
+            { label: 'Витрати', data: data.expenses, backgroundColor: color('expense'), ...bar },
+            { label: 'Надходження', data: data.income, backgroundColor: color('income'), ...bar },
+        ];
+        // A series with nothing in it (no income in a spending category) is left out, and so is
+        // the legend when one series remains: the heading above the chart names it.
+        const shown = series.filter((s) => s.data.some((value) => value !== 0));
+        const datasets = shown.length > 0 ? shown : series;
+
         new Chart(canvas, {
             type: 'bar',
             data: {
                 labels: data.labels,
-                datasets: [
-                    { label: 'Витрати', data: data.expenses, backgroundColor: color('expense'), ...bar },
-                    { label: 'Надходження', data: data.income, backgroundColor: color('income'), ...bar },
-                ],
+                datasets,
             },
             options: {
                 responsive: true,
@@ -67,16 +73,24 @@
                 },
                 plugins: {
                     legend: {
+                        display: datasets.length > 1,
                         position: 'top',
                         align: 'start',
                         labels: { color: ink, boxWidth: 12, boxHeight: 12 },
                     },
                     tooltip: {
-                        boxWidth: 12,
-                        boxHeight: 2,
+                        boxWidth: 10,
+                        boxHeight: 10,
+                        boxPadding: 4,
                         callbacks: {
                             title: (items) => data.titles[items[0].dataIndex],
-                            label: (item) => ` ${money.format(item.raw)} грн — ${item.dataset.label.toLowerCase()}`,
+                            // A square of the series colour, as in the legend.
+                            labelColor: (item) => ({
+                                borderColor: item.dataset.backgroundColor,
+                                backgroundColor: item.dataset.backgroundColor,
+                                borderRadius: 2,
+                            }),
+                            label: (item) => `${item.dataset.label}: ${money.format(item.raw)} грн`,
                             footer: (items) => {
                                 const index = items[0].dataIndex;
                                 return `Сальдо: ${signed(data.income[index] - data.expenses[index])}`;

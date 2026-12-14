@@ -192,6 +192,9 @@ public sealed class TransactionTests(AppFixture fixture) : AppTestBase(fixture),
         Assert.Equal("Сільпо", merchants[1].QuerySelector("[title]")!.TextContent);
         Assert.NotNull(page.Document.QuerySelector("[data-section=months] canvas[data-chart=trend]"));
         Assert.Equal("200,00 грн", page.Document.QuerySelector("[data-total=expenses]")!.TextContent);
+        // The refund is not income: there is none here, so neither the summary nor the chart shows it.
+        Assert.Null(page.Document.QuerySelector("[data-total=income]"));
+        Assert.StartsWith("Витрати за місяцями", page.Document.QuerySelector("[data-section=months] p")!.TextContent);
         Assert.Null((await user.Client.GetAsync("/Transactions")).Document.QuerySelector("[data-section=merchants]"));
     }
 

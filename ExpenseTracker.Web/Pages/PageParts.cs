@@ -82,6 +82,18 @@ public sealed record RankedList(IReadOnlyList<RankedRow> Rows, Tone Tone, decima
 /// <param name="Urls">For each month, the page to open when it is clicked.</param>
 public sealed record TrendChart(string Id, IReadOnlyList<MonthTotal> Months, IReadOnlyList<string> Urls)
 {
+    /// <summary>
+    /// «Витрати й надходження», or only the one that is there: the chart then has no legend
+    /// (wwwroot/js/charts.js leaves out an empty series), so the text names its series.
+    /// </summary>
+    public string Series =>
+        (Months.Any(m => m.Totals.Expenses != 0), Months.Any(m => m.Totals.Income != 0)) switch
+        {
+            (true, false) => "Витрати",
+            (false, true) => "Надходження",
+            _ => "Витрати й надходження",
+        };
+
     /// <summary>The data for wwwroot/js/charts.js.</summary>
     public object Data => new
     {

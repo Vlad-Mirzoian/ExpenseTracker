@@ -62,7 +62,7 @@
         {
             <section class="rounded-lg bg-white p-5 shadow-sm" data-section="months" aria-labelledby="months-title">
                 <h3 id="months-title" class="mb-1 text-lg font-semibold">За місяцями</h3>
-                <p class="mb-3 text-sm text-gray-500">До @Display.MonthNameOf(trend.Months[^1].Month) включно, з тими самими фільтрами.</p>
+                <p class="mb-3 text-sm text-gray-500">@trend.Series за місяцями до @Display.MonthNameOf(trend.Months[^1].Month) включно, з тими самими фільтрами.</p>
                 <partial name="_Trend" model="trend" />
             </section>
         }

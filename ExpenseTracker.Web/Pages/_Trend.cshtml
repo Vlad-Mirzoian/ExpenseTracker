@@ -1,7 +1,7 @@
 ﻿@model TrendChart
 @* Spending and income by month: a column chart drawn by wwwroot/js/charts.js, and the same numbers as a table. *@
 <div class="relative h-64">
-    <canvas data-chart="trend" data-source="@Model.Id-data" role="img" aria-label="Витрати й надходження за місяцями. Ті самі суми — в таблиці під графіком."></canvas>
+    <canvas data-chart="trend" data-source="@Model.Id-data" role="img" aria-label="@Model.Series за місяцями. Ті самі суми — в таблиці під графіком."></canvas>
 </div>
 <script type="application/json" id="@Model.Id-data">@Json.Serialize(Model.Data)</script>
 <details class="mt-3">

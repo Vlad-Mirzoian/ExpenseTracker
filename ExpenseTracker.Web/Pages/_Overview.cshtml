@@ -119,7 +119,7 @@ else
         {
             <section class="@Card lg:col-span-2" data-section="months" aria-labelledby="months-title">
                 <h2 id="months-title" class="mb-1 text-lg font-semibold">Динаміка</h2>
-                <p class="mb-3 text-sm text-gray-500">Витрати й надходження за місяцями до @Display.MonthNameOf(trend.Months[^1].Month) включно. Клацніть місяць, щоб відкрити його огляд.</p>
+                <p class="mb-3 text-sm text-gray-500">@trend.Series за місяцями до @Display.MonthNameOf(trend.Months[^1].Month) включно. Клацніть місяць, щоб відкрити його огляд.</p>
                 <partial name="_Trend" model="trend" />
             </section>
         }
