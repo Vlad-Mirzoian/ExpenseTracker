@@ -13,7 +13,8 @@ public sealed class DemoBank(TimeProvider time)
     public const string ClientId = "demo-client";
     public const string ClientName = "Демо Користувач";
 
-    private static readonly TimeSpan HoldPeriod = TimeSpan.FromHours(36);
+    /// <summary>How long a card operation stays a hold.</summary>
+    public static readonly TimeSpan HoldPeriod = TimeSpan.FromHours(36);
 
     internal static readonly DemoAccount Black = new("demo-black", 1, "black", 980, "UA213220010000026201234561111", "537541******1111");
     internal static readonly DemoAccount White = new("demo-white", 2, "white", 980, "UA213220010000026201234562222", "537541******2222");
