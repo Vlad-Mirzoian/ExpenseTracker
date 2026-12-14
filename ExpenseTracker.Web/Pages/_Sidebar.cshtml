@@ -8,9 +8,10 @@
 <div id="sidebar" class="space-y-6" hx-swap-oob="@(ViewData["SwapOutOfBand"] is true ? "true" : null)">
     <partial name="_Nav" model="Model.Nav" />
 
-    <section aria-labelledby="groups-title">
+    @* Not a landmark: the overview has its own «Групи», and the menu is labelled already. *@
+    <div>
         <div class="mb-1 flex items-center justify-between gap-2 px-3">
-            <h2 id="groups-title" class="font-sans text-sm font-semibold text-muted">Групи</h2>
+            <h2 class="font-sans text-sm font-semibold text-muted">Групи</h2>
             <button type="button" class="btn btn-quiet -mr-2 px-2 py-0.5 text-sm" data-action="create-group">Створити</button>
         </div>
         @if (Model.Groups.Count == 0)
@@ -41,7 +42,7 @@
                 </li>
             }
         </ul>
-    </section>
+    </div>
 
     <details open="@(Model.CategoryId is not null)">
         <summary class="px-3 text-sm font-semibold text-muted">Категорії</summary>
