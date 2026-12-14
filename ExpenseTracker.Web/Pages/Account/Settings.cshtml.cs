@@ -10,9 +10,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace ExpenseTracker.Web.Pages.Account;
 
 /// <summary>
-/// Monobank (counted accounts, token) and the account itself (login, password). Login and
-/// password changes update the security stamp, which signs out the user's other sessions; the
-/// current one is refreshed.
+/// Monobank (connecting, counted accounts, token, disconnecting) and the account itself (login,
+/// password, deletion). Login and password changes update the security stamp, which signs out the
+/// user's other sessions; the current one is refreshed. Disconnecting and deleting ask for the password.
 /// </summary>
 public sealed class SettingsModel(
     UserManager<AppUser> userManager,
@@ -24,6 +24,12 @@ public sealed class SettingsModel(
     public ChangePasswordInput ChangePassword { get; set; } = new();
 
     public ChangeTokenInput ChangeToken { get; set; } = new();
+
+    public ConnectInput ConnectMonobank { get; set; } = new();
+
+    public PasswordInput DisconnectMonobank { get; set; } = new();
+
+    public PasswordInput DeleteAccount { get; set; } = new();
 
     public MonobankSettings? Monobank { get; private set; }
 
@@ -70,6 +76,84 @@ public sealed class SettingsModel(
 
         TempData["Success"] = "Токен збережено. Синхронізацію з Monobank відновлено.";
         return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostConnectMonobankAsync(ConnectInput connectMonobank, CancellationToken cancellationToken)
+    {
+        ConnectMonobank = connectMonobank;
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
+        var result = await monobank.ConnectAsync(User.GetUserId(), connectMonobank.Token.Trim(), cancellationToken);
+        if (!result.Succeeded)
+        {
+            ModelState.AddModelError("ConnectMonobank.Token", result.Error!);
+            return Page();
+        }
+
+        TempData["Success"] = "Monobank підключено. Операції завантажуються у фоні: спершу останній місяць, далі історія.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostDisconnectMonobankAsync(PasswordInput disconnectMonobank, CancellationToken cancellationToken)
+    {
+        DisconnectMonobank = disconnectMonobank;
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+        var user = await userManager.GetUserAsync(User);
+        if (user is null)
+        {
+            return Challenge();
+        }
+        if (!await CheckPasswordAsync(user, disconnectMonobank.Password, "DisconnectMonobank.Password"))
+        {
+            return Page();
+        }
+
+        var result = await monobank.DisconnectAsync(user.Id, cancellationToken);
+        if (result.Succeeded)
+        {
+            TempData["Success"] = "Monobank відключено, його рахунки й операції видалено. Групи й правила залишилися.";
+        }
+        else
+        {
+            TempData["Error"] = result.Error;
+        }
+        return RedirectToPage();
+    }
+
+    /// <summary>Deletes the user; the database deletes the rest with them (see AppDbContext).</summary>
+    public async Task<IActionResult> OnPostDeleteAccountAsync(PasswordInput deleteAccount)
+    {
+        DeleteAccount = deleteAccount;
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+        var user = await userManager.GetUserAsync(User);
+        if (user is null)
+        {
+            return Challenge();
+        }
+        if (!await CheckPasswordAsync(user, deleteAccount.Password, "DeleteAccount.Password"))
+        {
+            return Page();
+        }
+
+        var result = await userManager.DeleteAsync(user);
+        if (!result.Succeeded)
+        {
+            AddErrors(result, "DeleteAccount.Password");
+            return Page();
+        }
+
+        await signInManager.SignOutAsync();
+        TempData["Success"] = "Обліковий запис і всі його дані видалено.";
+        return RedirectToPage("/Auth/Login");
     }
 
     public async Task<IActionResult> OnPostChangeLoginAsync(ChangeLoginInput changeLogin)
@@ -162,6 +246,23 @@ public sealed class SettingsModel(
         [Required(ErrorMessage = "Вкажіть токен Monobank.")]
         [StringLength(100, MinimumLength = 10, ErrorMessage = "Токен має бути від {2} до {1} символів.")]
         public string NewToken { get; set; } = string.Empty;
+    }
+
+    public sealed class ConnectInput
+    {
+        [Display(Name = "Токен Monobank")]
+        [Required(ErrorMessage = "Вкажіть токен Monobank.")]
+        [StringLength(100, MinimumLength = 10, ErrorMessage = "Токен має бути від {2} до {1} символів.")]
+        public string Token { get; set; } = string.Empty;
+    }
+
+    /// <summary>The password that confirms a step that deletes data.</summary>
+    public sealed class PasswordInput
+    {
+        [Display(Name = "Пароль")]
+        [Required(ErrorMessage = "Вкажіть пароль.")]
+        [DataType(DataType.Password)]
+        public string Password { get; set; } = string.Empty;
     }
 
     public sealed class ChangeLoginInput

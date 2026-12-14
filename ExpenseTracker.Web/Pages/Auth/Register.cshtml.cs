@@ -57,16 +57,19 @@ public sealed class RegisterModel(
             return Page();
         }
 
-        var token = Input.MonobankToken.Trim();
-        var tokenCheck = await monobank.CheckTokenAsync(token, cancellationToken: cancellationToken);
-        if (tokenCheck.ClientInfo is not { } clientInfo)
+        var token = Input.MonobankToken?.Trim();
+        if (!string.IsNullOrEmpty(token))
         {
-            ModelState.AddModelError("Input.MonobankToken", tokenCheck.Error!);
-            return Page();
-        }
+            var tokenCheck = await monobank.CheckTokenAsync(token, cancellationToken: cancellationToken);
+            if (tokenCheck.ClientInfo is not { } clientInfo)
+            {
+                ModelState.AddModelError("Input.MonobankToken", tokenCheck.Error!);
+                return Page();
+            }
 
-        // The user, the connection and its accounts are inserted by one SaveChanges call.
-        user.MonobankConnection = monobank.CreateConnection(token, clientInfo);
+            // The user, the connection and its accounts are inserted by one SaveChanges call.
+            user.MonobankConnection = monobank.CreateConnection(token, clientInfo);
+        }
         var result = await userManager.CreateAsync(user, Input.Password);
         if (!result.Succeeded)
         {
@@ -107,9 +110,9 @@ public sealed class RegisterModel(
         [DataType(DataType.Password)]
         public string ConfirmPassword { get; set; } = string.Empty;
 
+        /// <summary>Can wait: Monobank can be connected later in the settings.</summary>
         [Display(Name = "Токен Monobank")]
-        [Required(ErrorMessage = "Вкажіть токен Monobank.")]
         [StringLength(100, MinimumLength = 10, ErrorMessage = "Токен має бути від {2} до {1} символів.")]
-        public string MonobankToken { get; set; } = string.Empty;
+        public string? MonobankToken { get; set; }
     }
 }

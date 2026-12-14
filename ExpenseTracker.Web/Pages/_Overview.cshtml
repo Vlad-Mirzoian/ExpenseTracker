@@ -78,7 +78,13 @@
 @if (overview.IsEmpty)
 {
     <div class="panel max-w-xl" data-empty>
-        @if (overview.FirstDay is null)
+        @if (overview.FirstDay is null && Model.Monobank is null)
+        {
+            <h2 class="text-xl font-semibold">Monobank не підключено</h2>
+            <p class="mt-2 text-muted">Вкажіть особистий токен Monobank, і тут з’являться ваші витрати й надходження.</p>
+            <a asp-page="/Account/Settings" asp-fragment="monobank" class="btn btn-primary mt-4" data-connect-monobank>Підключити Monobank</a>
+        }
+        else if (overview.FirstDay is null)
         {
             <h2 class="text-xl font-semibold">Операцій ще немає</h2>
             <p class="mt-2 text-muted">Вони з’являться тут після першої синхронізації з Monobank: спершу останній місяць, далі історія.</p>

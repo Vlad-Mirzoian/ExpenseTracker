@@ -84,6 +84,27 @@
             </form>
         </section>
     }
+    else
+    {
+        <section id="monobank" class="panel mb-8" aria-labelledby="monobank-title">
+            <h2 id="monobank-title" class="text-2xl font-semibold">Monobank</h2>
+            <p class="mb-5 mt-1 max-w-prose text-sm text-muted" data-monobank="not-connected">
+                Monobank не підключено. З особистим токеном застосунок читатиме виписку й завантажить історію за останні місяці.
+            </p>
+            <form method="post" asp-page-handler="ConnectMonobank" class="space-y-4" novalidate>
+                <div>
+                    <label asp-for="ConnectMonobank.Token" class="field-label"></label>
+                    <input asp-for="ConnectMonobank.Token" type="password" autocomplete="off" class="field" aria-describedby="connect-token-help" />
+                    <span asp-validation-for="ConnectMonobank.Token" class="mt-1 block text-sm text-bad"></span>
+                    <p id="connect-token-help" class="mt-1 text-sm text-muted">
+                        Токен видає <a href="https://api.monobank.ua/" target="_blank" rel="noopener noreferrer" class="link">api.monobank.ua</a>.
+                        Він дає доступ лише на читання виписки й зберігається зашифрованим.
+                    </p>
+                </div>
+                <button type="submit" class="btn btn-primary">Підключити Monobank</button>
+            </form>
+        </section>
+    }
 
     <section class="panel mb-8" aria-labelledby="login-title">
         <h2 id="login-title" class="text-2xl font-semibold">Логін</h2>
@@ -125,6 +146,42 @@
                 <span asp-validation-for="ChangePassword.ConfirmPassword" class="mt-1 block text-sm text-bad"></span>
             </div>
             <button type="submit" class="btn btn-secondary">Змінити пароль</button>
+        </form>
+    </section>
+
+    <section class="mt-8 rounded-xl border border-bad/40 p-6" aria-labelledby="danger-title">
+        <h2 id="danger-title" class="text-2xl font-semibold">Небезпечні дії</h2>
+        <p class="mt-1 text-sm text-muted">Їх не скасувати, тому вони просять пароль.</p>
+        @if (Model.Monobank is not null)
+        {
+            <form method="post" asp-page-handler="DisconnectMonobank" class="mt-6 space-y-4 border-b border-rule pb-6" novalidate>
+                <h3 class="font-serif text-lg font-semibold">Відключити Monobank</h3>
+                <p class="max-w-prose text-sm text-muted">
+                    Рахунки й усі завантажені операції буде видалено, разом із категоріями, вибраними вручну.
+                    Групи й правила залишаться. Підключити Monobank можна знову: історію буде завантажено заново.
+                </p>
+                <input type="text" value="@User.Identity!.Name" autocomplete="username" hidden readonly />
+                <div>
+                    <label asp-for="DisconnectMonobank.Password" class="field-label"></label>
+                    <input asp-for="DisconnectMonobank.Password" autocomplete="current-password" class="field" />
+                    <span asp-validation-for="DisconnectMonobank.Password" class="mt-1 block text-sm text-bad"></span>
+                </div>
+                <button type="submit" class="btn btn-danger">Відключити Monobank</button>
+            </form>
+        }
+        <form method="post" asp-page-handler="DeleteAccount" class="mt-6 space-y-4" novalidate>
+            <h3 class="font-serif text-lg font-semibold">Видалити обліковий запис</h3>
+            <p class="max-w-prose text-sm text-muted">
+                Обліковий запис, підключення до Monobank, операції, групи й правила буде видалено назавжди.
+                Щоб зберегти операції, спершу вивантажте їх на сторінці «Операції».
+            </p>
+            <input type="text" value="@User.Identity!.Name" autocomplete="username" hidden readonly />
+            <div>
+                <label asp-for="DeleteAccount.Password" class="field-label"></label>
+                <input asp-for="DeleteAccount.Password" autocomplete="current-password" class="field" />
+                <span asp-validation-for="DeleteAccount.Password" class="mt-1 block text-sm text-bad"></span>
+            </div>
+            <button type="submit" class="btn btn-danger">Видалити обліковий запис</button>
         </form>
     </section>
 </div>

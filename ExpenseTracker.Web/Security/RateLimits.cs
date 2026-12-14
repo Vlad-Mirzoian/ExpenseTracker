@@ -30,7 +30,7 @@ public static class RateLimits
     /// <summary>The settings forms that check the password or a token; saving accounts is not limited.</summary>
     public static readonly IReadOnlySet<string> SecretHandlers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "ChangeToken", "ConnectMonobank", "ChangeLogin", "ChangePassword", "DeleteAccount",
+        "ChangeToken", "ConnectMonobank", "DisconnectMonobank", "ChangeLogin", "ChangePassword", "DeleteAccount",
     };
 
     public static IServiceCollection AddAppRateLimits(this IServiceCollection services)

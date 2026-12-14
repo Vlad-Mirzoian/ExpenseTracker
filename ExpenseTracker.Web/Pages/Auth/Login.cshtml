@@ -8,6 +8,7 @@
     <partial name="_AuthIntro" />
     <div class="panel w-full max-w-md">
         <h1 class="mb-6 text-3xl font-semibold">Вхід</h1>
+        <partial name="_Flash" />
         <form method="post" asp-route-returnUrl="@Model.ReturnUrl" class="space-y-5" novalidate>
             <div asp-validation-summary="ModelOnly" class="text-sm text-bad" role="alert"></div>
             <div>

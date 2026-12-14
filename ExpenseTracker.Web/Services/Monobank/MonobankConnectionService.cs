@@ -2,6 +2,7 @@
 using ExpenseTracker.Data.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace ExpenseTracker.Web.Services.Monobank;
 
@@ -103,6 +104,44 @@ public sealed class MonobankConnectionService(
         MonobankAccountMapper.Apply(connection, info, now);
         return connection;
     }
+
+    /// <summary>Connects Monobank for a user who has no connection: signed up without a token or disconnected.</summary>
+    public async Task<OperationResult> ConnectAsync(Guid userId, string token, CancellationToken cancellationToken = default)
+    {
+        if (await db.MonobankConnections.AnyAsync(c => c.UserId == userId, cancellationToken))
+        {
+            return OperationResult.Invalid(MonobankMessages.AlreadyConnectedHere);
+        }
+        var check = await CheckTokenAsync(token, userId, cancellationToken);
+        if (check.ClientInfo is not { } info)
+        {
+            return OperationResult.Invalid(check.Error!);
+        }
+
+        var connection = CreateConnection(token, info);
+        connection.UserId = userId;
+        db.MonobankConnections.Add(connection);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return OperationResult.Ok;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // A parallel request connected this user, or the same Monobank account to another user.
+            return OperationResult.Invalid(MonobankMessages.AlreadyConnected);
+        }
+    }
+
+    /// <summary>
+    /// Removes the connection with its accounts and their operations (the database cascades the
+    /// delete); groups and rules stay. A sync turn running meanwhile fails to save and is dropped.
+    /// A webhook registered at Monobank stays there, and its events are ignored.
+    /// </summary>
+    public async Task<OperationResult> DisconnectAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        await db.MonobankConnections.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken) == 0
+            ? OperationResult.NotFound("Підключення до Monobank не знайдено.")
+            : OperationResult.Ok;
 
     public async Task<OperationResult> ReplaceTokenAsync(Guid userId, string token, CancellationToken cancellationToken = default)
     {

@@ -19,6 +19,8 @@ internal static class MonobankMessages
     public const string AlreadyConnectedElsewhere =
         "Цей рахунок Monobank уже підключено до іншого облікового запису. Вкажіть у налаштуваннях токен свого рахунку.";
 
+    public const string AlreadyConnectedHere = "Monobank уже підключено. Щоб підключити інший, спершу відключіть цей.";
+
     public const string TooManyRequests = "Monobank дозволяє один запит на хвилину з цим токеном. Спробуйте ще раз за хвилину.";
 
     public const string CannotReach = "Не вдалося зв'язатися з Monobank. Спробуйте пізніше.";
