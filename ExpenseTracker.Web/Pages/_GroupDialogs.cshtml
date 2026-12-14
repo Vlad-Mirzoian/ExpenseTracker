@@ -1,28 +1,39 @@
 ﻿@* Dialogs for groups. wwwroot/js/app.js opens them, fills the edit/delete forms and sets the page to come back to. *@
 @{
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
-    const string InputClass = "mt-1 w-full rounded-md border border-gray-300 px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500";
-    const string DialogClass = "w-full max-w-md rounded-lg p-0 shadow-xl";
+    const string DialogClass = "w-full max-w-lg rounded-xl border border-rule p-0";
+
+    void Header(string id, string title)
+    {
+        <div class="mb-5 flex items-start justify-between gap-4">
+            <h2 id="@id" class="text-2xl font-semibold">@title</h2>
+            <button type="button" class="btn btn-quiet -mr-2 -mt-1 px-2 text-muted" aria-label="Закрити" data-action="close-dialog">
+                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+            </button>
+        </div>
+    }
 
     void GroupFields(string prefix)
     {
-        <label for="@prefix-group-name" class="block text-sm font-medium text-gray-700">Назва групи</label>
-        <input id="@prefix-group-name" name="name" type="text" required maxlength="@Group.NameMaxLength" class="@InputClass" placeholder="Наприклад, «Їжа» або «Авто»" />
-        <fieldset class="mt-4">
-            <legend class="block text-sm font-medium text-gray-700">Категорії</legend>
-            <div class="mt-1 max-h-40 overflow-y-auto rounded-md border border-gray-300 p-3">
+        <label for="@prefix-group-name" class="field-label">Назва групи</label>
+        <input id="@prefix-group-name" name="name" type="text" required maxlength="@Group.NameMaxLength" class="field" placeholder="Наприклад, «Їжа» або «Авто»" />
+        <fieldset class="mt-5">
+            <legend class="field-label">Категорії</legend>
+            <div class="grid max-h-48 grid-cols-1 gap-x-4 overflow-y-auto rounded-lg border border-line px-3 py-2 sm:grid-cols-2">
                 @foreach (var category in BuiltInCategories.All)
                 {
-                    <label class="mb-2 flex items-center gap-2 text-sm text-gray-700">
-                        <input type="checkbox" id="@prefix-category-@category.Id" name="categoryIds" value="@category.Id" class="h-4 w-4 rounded border-gray-300 text-blue-600" />
+                    <label class="flex items-center gap-2 py-1 text-sm">
+                        <input type="checkbox" id="@prefix-category-@category.Id" name="categoryIds" value="@category.Id" class="size-4 accent-accent" />
                         @category.Name
                     </label>
                 }
             </div>
         </fieldset>
-        <label for="@prefix-group-keywords" class="mt-4 block text-sm font-medium text-gray-700">Ключові слова</label>
-        <textarea id="@prefix-group-keywords" name="keywords" rows="3" class="@InputClass" aria-describedby="@prefix-group-keywords-help" placeholder="uklon&#10;bolt"></textarea>
-        <p id="@prefix-group-keywords-help" class="mt-1 text-xs text-gray-500">
+        <label for="@prefix-group-keywords" class="field-label mt-5">Ключові слова</label>
+        <textarea id="@prefix-group-keywords" name="keywords" rows="3" class="field" aria-describedby="@prefix-group-keywords-help" placeholder="uklon&#10;bolt"></textarea>
+        <p id="@prefix-group-keywords-help" class="mt-1 text-sm text-muted">
             По одному в рядку. До групи потрапить операція, в описі чи отримувачі якої є одне з них, навіть з іншої категорії.
         </p>
     }
@@ -31,14 +42,11 @@
 <dialog id="create-group-dialog" class="@DialogClass" aria-labelledby="create-group-title">
     <form method="post" asp-page="/Groups" asp-page-handler="Create" class="p-6">
         <input type="hidden" name="returnUrl" value="@returnUrl" />
-        <div class="mb-4 flex items-center justify-between">
-            <h3 id="create-group-title" class="text-lg font-semibold">Створити групу</h3>
-            <button type="button" class="text-gray-600 hover:text-gray-900" aria-label="Закрити" data-action="close-dialog">&times;</button>
-        </div>
+        @{ Header("create-group-title", "Нова група"); }
         @{ GroupFields("create"); }
-        <div class="mt-6 flex gap-3">
-            <button type="submit" class="flex-1 rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Створити</button>
-            <button type="button" class="flex-1 rounded-md bg-gray-200 px-4 py-2 text-gray-700 transition hover:bg-gray-300" data-action="close-dialog">Скасувати</button>
+        <div class="mt-6 flex flex-wrap justify-end gap-3">
+            <button type="button" class="btn btn-secondary" data-action="close-dialog">Скасувати</button>
+            <button type="submit" class="btn btn-primary">Створити групу</button>
         </div>
     </form>
 </dialog>
@@ -46,15 +54,12 @@
 <dialog id="edit-group-dialog" class="@DialogClass" aria-labelledby="edit-group-title">
     <form method="post" asp-page="/Groups" asp-page-handler="Edit" class="p-6">
         <input type="hidden" name="returnUrl" value="@returnUrl" />
-        <div class="mb-4 flex items-center justify-between">
-            <h3 id="edit-group-title" class="text-lg font-semibold">Редагувати групу</h3>
-            <button type="button" class="text-gray-600 hover:text-gray-900" aria-label="Закрити" data-action="close-dialog">&times;</button>
-        </div>
+        @{ Header("edit-group-title", "Змінити групу"); }
         <input type="hidden" name="editGroupId" />
         @{ GroupFields("edit"); }
-        <div class="mt-6 flex gap-3">
-            <button type="submit" class="flex-1 rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Зберегти</button>
-            <button type="button" class="flex-1 rounded-md bg-gray-200 px-4 py-2 text-gray-700 transition hover:bg-gray-300" data-action="close-dialog">Скасувати</button>
+        <div class="mt-6 flex flex-wrap justify-end gap-3">
+            <button type="button" class="btn btn-secondary" data-action="close-dialog">Скасувати</button>
+            <button type="submit" class="btn btn-primary">Зберегти</button>
         </div>
     </form>
 </dialog>
@@ -62,17 +67,14 @@
 <dialog id="delete-group-dialog" class="@DialogClass" aria-labelledby="delete-group-title">
     <form method="post" asp-page="/Groups" asp-page-handler="Delete" class="p-6">
         <input type="hidden" name="returnUrl" value="@returnUrl" />
-        <div class="mb-4 flex items-center justify-between">
-            <h3 id="delete-group-title" class="text-lg font-semibold">Видалити групу</h3>
-            <button type="button" class="text-gray-600 hover:text-gray-900" aria-label="Закрити" data-action="close-dialog">&times;</button>
-        </div>
+        @{ Header("delete-group-title", "Видалити групу"); }
         <input type="hidden" name="deleteGroupId" />
-        <p class="mb-4 text-gray-700">
-            Видалити групу «<span data-field="group-name"></span>»? Операції залишаться у своїх категоріях.
+        <p class="text-muted">
+            Групу «<span class="text-ink" data-field="group-name"></span>» буде видалено. Операції залишаться у своїх категоріях.
         </p>
-        <div class="flex gap-3">
-            <button type="submit" class="flex-1 rounded-md bg-red-600 px-4 py-2 text-white transition hover:bg-red-700">Видалити</button>
-            <button type="button" class="flex-1 rounded-md bg-gray-200 px-4 py-2 text-gray-700 transition hover:bg-gray-300" data-action="close-dialog">Скасувати</button>
+        <div class="mt-6 flex flex-wrap justify-end gap-3">
+            <button type="button" class="btn btn-secondary" data-action="close-dialog">Скасувати</button>
+            <button type="submit" class="btn btn-danger">Видалити групу</button>
         </div>
     </form>
 </dialog>

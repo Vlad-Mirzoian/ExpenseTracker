@@ -1,44 +1,419 @@
 ﻿/* Source of wwwroot/css/site.css: run `npm run build` (or `npm run watch`) in ExpenseTracker.Web
-   after changing classes in Razor pages or scripts. */
+   after changing classes in Razor pages or scripts.
+
+   The look, in short: money and headings are set in Literata, the interface in Commissioner.
+   Colour is kept for data (spending blue, income orange) and for actions (teal); everything else
+   is ink on a cool grey "statement paper". Dark mode has its own values, chosen and checked
+   separately, not an inversion of the light ones. */
 @import "tailwindcss" source(none);
 
 @source "../Pages";
 @source "../wwwroot/js";
 
+/* Literata keeps its optical size axis: large figures get the display cut, small ones the text cut. */
 @font-face {
-    font-family: "Inter Variable";
+    font-family: "Literata Variable";
     font-style: normal;
     font-display: swap;
-    font-weight: 100 900;
-    src: url("../lib/inter/inter-cyrillic-wght-normal.woff2") format("woff2-variations");
+    font-weight: 200 900;
+    src: url("../lib/literata/literata-cyrillic-opsz-normal.woff2") format("woff2-variations");
     unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 
 @font-face {
-    font-family: "Inter Variable";
+    font-family: "Literata Variable";
     font-style: normal;
     font-display: swap;
-    font-weight: 100 900;
-    src: url("../lib/inter/inter-latin-wght-normal.woff2") format("woff2-variations");
+    font-weight: 200 900;
+    src: url("../lib/literata/literata-latin-opsz-normal.woff2") format("woff2-variations");
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
         U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-@theme {
-    --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+@font-face {
+    font-family: "Commissioner Variable";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url("../lib/commissioner/commissioner-cyrillic-wght-normal.woff2") format("woff2-variations");
+    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 
-/* Chart colours (checked with the dataviz palette validator against white): spending is blue and
-   income orange on every chart; a track is a lighter step of the same hue. Static, so that
-   wwwroot/js/charts.js can read them even where no class uses them. */
+@font-face {
+    font-family: "Commissioner Variable";
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url("../lib/commissioner/commissioner-latin-wght-normal.woff2") format("woff2-variations");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+        U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Only these colours exist: Tailwind's own palette is switched off, so that a stray gray-500
+   cannot slip in. Light values here; dark ones below. Text colours keep at least 4.5:1 on paper
+   and surface, field borders 3:1. */
+@theme {
+    --color-*: initial;
+    --color-transparent: transparent;
+    --color-current: currentColor;
+    --color-white: #ffffff;
+
+    --color-paper: #edf1f2;
+    --color-surface: #ffffff;
+    --color-raised: #f4f7f7;
+    --color-ink: #1c2426;
+    --color-muted: #56615e;
+    --color-rule: #d3dbdd;
+    --color-line: #7d8a87;
+    --color-accent: #0d5c55;
+    --color-accent-hover: #0a4a44;
+    --color-on-accent: #ffffff;
+    --color-accent-soft: #dcedea;
+    --color-good: #1a7340;
+    --color-good-soft: #e3f3e8;
+    --color-bad: #b3261e;
+    --color-bad-soft: #fbe7e5;
+    --color-warn: #7a5200;
+    --color-warn-soft: #fbf0d9;
+    --color-scrim: rgb(14 20 21 / 0.5);
+
+    --font-sans: "Commissioner Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: "Literata Variable", ui-serif, Georgia, serif;
+
+    --text-display: 3.25rem;
+    --text-display--line-height: 1.05;
+    --text-display--letter-spacing: -0.02em;
+}
+
+/* Chart colours, checked with the dataviz palette validator against the surface of each mode:
+   spending is blue and income orange on every chart; a track is a quiet step of the same hue.
+   Static, so that wwwroot/js/charts.js can read them even where no class uses them. */
 @theme static {
     --color-expense: #257de0;
     --color-expense-track: #cce3fd;
     --color-income: #f47230;
     --color-income-track: #fde0d0;
-    --color-chart-grid: #e7e7e7;
-    --color-chart-axis: #c2c2c2;
-    --color-chart-ink: #666666;
+    --color-chart-grid: #e3e8e9;
+    --color-chart-axis: #b9c3c4;
+    --color-chart-ink: #56615e;
+}
+
+@layer base {
+    :root {
+        color-scheme: light;
+    }
+
+    /* Dark mode: chosen in the menu (data-theme, set early by js/theme.js), or by the system when
+       nothing was chosen. The two blocks hold the same values. */
+    :root[data-theme="dark"] {
+        color-scheme: dark;
+        --color-paper: #0e1415;
+        --color-surface: #162022;
+        --color-raised: #1d292b;
+        --color-ink: #e2eae9;
+        --color-muted: #9baaa7;
+        --color-rule: #283537;
+        --color-line: #647572;
+        --color-accent: #5ec4b6;
+        --color-accent-hover: #7fd3c7;
+        --color-on-accent: #062421;
+        --color-accent-soft: #15332f;
+        --color-good: #6fcf8e;
+        --color-good-soft: #13301f;
+        --color-bad: #ff8c82;
+        --color-bad-soft: #3a1a18;
+        --color-warn: #e8b85c;
+        --color-warn-soft: #2e2614;
+        --color-scrim: rgb(0 0 0 / 0.6);
+        --color-expense: #338ced;
+        --color-expense-track: #1b3a5c;
+        --color-income: #e76624;
+        --color-income-track: #4d2a16;
+        --color-chart-grid: #26322f;
+        --color-chart-axis: #4b5957;
+        --color-chart-ink: #9baaa7;
+    }
+
+    @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+            color-scheme: dark;
+            --color-paper: #0e1415;
+            --color-surface: #162022;
+            --color-raised: #1d292b;
+            --color-ink: #e2eae9;
+            --color-muted: #9baaa7;
+            --color-rule: #283537;
+            --color-line: #647572;
+            --color-accent: #5ec4b6;
+            --color-accent-hover: #7fd3c7;
+            --color-on-accent: #062421;
+            --color-accent-soft: #15332f;
+            --color-good: #6fcf8e;
+            --color-good-soft: #13301f;
+            --color-bad: #ff8c82;
+            --color-bad-soft: #3a1a18;
+            --color-warn: #e8b85c;
+            --color-warn-soft: #2e2614;
+            --color-scrim: rgb(0 0 0 / 0.6);
+            --color-expense: #338ced;
+            --color-expense-track: #1b3a5c;
+            --color-income: #e76624;
+            --color-income-track: #4d2a16;
+            --color-chart-grid: #26322f;
+            --color-chart-axis: #4b5957;
+            --color-chart-ink: #9baaa7;
+        }
+    }
+
+    body {
+        background: var(--color-paper);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+    }
+
+    h1,
+    h2,
+    h3 {
+        font-family: var(--font-serif);
+        font-optical-sizing: auto;
+        text-wrap: balance;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+    }
+
+    /* Tailwind resets every margin; a modal dialog needs its automatic margins to be centred. */
+    dialog {
+        margin: auto;
+        background: var(--color-surface);
+        color: var(--color-ink);
+    }
+
+    dialog::backdrop {
+        background: var(--color-scrim);
+    }
+
+    button:not(:disabled),
+    [role="button"]:not(:disabled),
+    summary {
+        cursor: pointer;
+    }
+
+    ::placeholder {
+        color: var(--color-muted);
+        opacity: 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        ::before,
+        ::after {
+            transition-duration: 0.01ms !important;
+            animation-duration: 0.01ms !important;
+        }
+    }
+}
+
+@layer components {
+    /* Money: Literata with figures of one width, so that amounts line up in columns. */
+    .money {
+        font-family: var(--font-serif);
+        font-optical-sizing: auto;
+        font-variant-numeric: lining-nums tabular-nums;
+        white-space: nowrap;
+    }
+
+    .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        border: 1px solid transparent;
+        border-radius: 0.5rem;
+        padding: 0.5rem 1rem;
+        font-size: 0.9375rem;
+        font-weight: 550;
+        line-height: 1.5rem;
+        transition: background-color 120ms, border-color 120ms, color 120ms;
+    }
+
+    .btn-primary {
+        background: var(--color-accent);
+        color: var(--color-on-accent);
+    }
+
+    .btn-primary:hover {
+        background: var(--color-accent-hover);
+    }
+
+    .btn-secondary {
+        background: var(--color-surface);
+        border-color: var(--color-line);
+        color: var(--color-ink);
+    }
+
+    .btn-secondary:hover {
+        background: var(--color-raised);
+    }
+
+    .btn-danger {
+        background: var(--color-bad);
+        color: var(--color-surface);
+    }
+
+    .btn-danger:hover {
+        filter: brightness(0.92);
+    }
+
+    /* A small action inside text or a list: no box until hovered. */
+    .btn-quiet {
+        padding: 0.25rem 0.5rem;
+        color: var(--color-accent);
+    }
+
+    .btn-quiet:hover {
+        background: var(--color-accent-soft);
+    }
+
+    .field {
+        display: block;
+        width: 100%;
+        border: 1px solid var(--color-line);
+        border-radius: 0.5rem;
+        background: var(--color-surface);
+        color: var(--color-ink);
+        padding: 0.5rem 0.75rem;
+        font-size: 1rem;
+        line-height: 1.5rem;
+    }
+
+    .field:focus-visible {
+        outline-offset: 0;
+        border-color: var(--color-accent);
+    }
+
+    /* A field the server rejected (ASP.NET Core marks it with this class). */
+    .field.input-validation-error {
+        border-color: var(--color-bad);
+    }
+
+    .field-label {
+        display: block;
+        margin-bottom: 0.25rem;
+        color: var(--color-muted);
+        font-size: 0.875rem;
+    }
+
+    .panel {
+        border: 1px solid var(--color-rule);
+        border-radius: 0.75rem;
+        background: var(--color-surface);
+        padding: 1.25rem;
+    }
+
+    @media (width >= 40rem) {
+        .panel {
+            padding: 1.5rem;
+        }
+    }
+
+    .link {
+        color: var(--color-accent);
+        text-decoration-line: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.2em;
+    }
+
+    .link:hover {
+        text-decoration-thickness: 2px;
+    }
+
+    /* A choice in a row of choices, such as the period presets. */
+    .chip {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--color-rule);
+        border-radius: 9999px;
+        background: var(--color-surface);
+        padding: 0.25rem 0.75rem;
+        font-size: 0.875rem;
+        white-space: nowrap;
+    }
+
+    .chip:hover {
+        border-color: var(--color-line);
+    }
+
+    .chip[aria-current] {
+        border-color: var(--color-ink);
+        background: var(--color-ink);
+        color: var(--color-paper);
+    }
+
+    .badge {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 9999px;
+        background: var(--color-accent-soft);
+        color: var(--color-accent);
+        padding: 0.0625rem 0.5rem;
+        font-size: 0.75rem;
+        font-weight: 550;
+    }
+
+    /* The menu: a column at the side of wide screens, a drawer (modal dialog) on narrow ones. */
+    .rail {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(20rem, 88vw);
+        height: 100dvh;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        border: 0;
+        border-right: 1px solid var(--color-rule);
+        background: var(--color-paper);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    @media (width >= 64rem) {
+        .rail {
+            position: sticky;
+            top: 0;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            width: 16.5rem;
+        }
+    }
+
+    .rail-link {
+        display: flex;
+        align-items: center;
+        border-radius: 0.5rem;
+        padding: 0.375rem 0.75rem;
+        color: var(--color-ink);
+    }
+
+    .rail-link:hover {
+        background: var(--color-raised);
+    }
+
+    .rail-link[aria-current] {
+        background: var(--color-surface);
+        box-shadow: inset 3px 0 0 var(--color-accent);
+        font-weight: 600;
+    }
+}
+
+/* The dates of the operation filters show only with «Свої дати» picked. Browsers without :has()
+   skip the rule and always show them. */
+#transaction-filters:not(:has([data-period-select] option[value="custom"]:checked)) [data-period-dates] {
+    display: none;
 }
 
 /* Bar lengths in whole percent, set by class: the CSP forbids style attributes. */
@@ -47,23 +422,6 @@
 }
 
 @source inline("bar-w-{0..100}");
-
-@layer base {
-    /* Tailwind resets every margin; a modal dialog needs its automatic margins to be centred. */
-    dialog {
-        margin: auto;
-    }
-
-    dialog::backdrop {
-        background: rgb(0 0 0 / 0.5);
-    }
-
-    button:not(:disabled),
-    [role="button"]:not(:disabled) {
-        cursor: pointer;
-    }
-}
-
 
 /* htmx shows these while a request is running; its own inline styles are off (CSP). */
 .htmx-indicator {

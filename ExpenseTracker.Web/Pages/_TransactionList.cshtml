@@ -7,73 +7,65 @@
 }
 @if (view.TotalCount == 0)
 {
-    <p class="rounded-lg bg-white p-6 text-gray-600 shadow-sm" data-empty>
-        Операцій не знайдено.
+    <div class="panel" data-empty>
+        <h3 class="text-xl font-semibold">Операцій не знайдено</h3>
         @if (Model.HasFilters || Model.Period.Key != Period.AllTime)
         {
-            <a asp-page="/Transactions" asp-route-period="@Period.AllTime" class="text-blue-700 hover:underline">Показати всі операції</a>
+            <p class="mt-1 text-muted">Спробуйте інший період або менше фільтрів.</p>
+            <a asp-page="/Transactions" asp-route-period="@Period.AllTime" class="btn btn-secondary mt-4">Показати всі операції</a>
         }
-    </p>
+        else
+        {
+            <p class="mt-1 text-muted">Вони з’являться тут після синхронізації з Monobank.</p>
+        }
+    </div>
 }
 else
 {
-    <ul class="space-y-4">
+    <ul class="divide-y divide-rule overflow-hidden rounded-xl border border-rule bg-surface">
         @foreach (var transaction in view.Items)
         {
-            var groups = Model.Groups.Where(g => g.Matches(transaction.CategoryId, transaction.SearchText));
-            <li class="flex items-start gap-4 rounded-lg bg-white p-4 shadow-md transition hover:shadow-lg">
-                <div class="text-blue-600" aria-hidden="true">
-                    <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                    </svg>
-                </div>
-                <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap justify-between gap-2">
-                        <p class="break-words font-medium" data-description>@(string.IsNullOrWhiteSpace(transaction.Description) ? "Без опису" : transaction.Description)</p>
-                        <p class="whitespace-nowrap font-semibold @(transaction.Amount < 0 ? "text-red-700" : "text-green-700")">@Display.MoneyChange(transaction.Amount)</p>
-                    </div>
-                    <p class="text-sm text-gray-500">
-                        @Display.DateTime(transaction.Date)
+            var groups = Model.Groups.Where(g => g.Matches(transaction.CategoryId, transaction.SearchText)).ToList();
+            <li class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
+                <div class="min-w-0">
+                    <p class="break-words font-medium" data-description>@(string.IsNullOrWhiteSpace(transaction.Description) ? "Без опису" : transaction.Description)</p>
+                    <p class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-muted">
+                        <span>@Display.DateTime(transaction.Date)</span>
                         @if (showAccount)
                         {
-                            <span>· @transaction.AccountTitle</span>
+                            <span>@transaction.AccountTitle</span>
                         }
                     </p>
-                    @if (groups.Any())
-                    {
-                        <p class="mt-1 text-sm text-gray-500">
-                            Групи:
-                            @foreach (var group in groups)
+                </div>
+                <p class="money text-right text-lg font-medium @(transaction.Amount > 0 ? "text-good" : null)">@Display.MoneyChange(transaction.Amount)</p>
+                <div class="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <form method="post" asp-page="/Transactions" asp-page-handler="ChangeTransactionCategory" asp-all-route-data="route" class="flex items-center gap-2">
+                        <input type="hidden" name="transactionId" value="@transaction.Id" />
+                        <label for="category-@transaction.Id" class="sr-only">Категорія операції</label>
+                        <select id="category-@transaction.Id" name="newCategoryId" data-autosubmit class="field w-auto py-1 text-sm">
+                            @foreach (var category in BuiltInCategories.All)
                             {
-                                <span class="ml-1 inline-block rounded-full bg-blue-100 px-2 py-1 text-xs text-blue-800">@group.Name</span>
+                                <option value="@category.Id" selected="@(category.Id == transaction.CategoryId)">@category.Name</option>
                             }
-                        </p>
-                    }
-                    <div class="mt-2 flex flex-wrap items-center gap-2">
-                        <form method="post" asp-page="/Transactions" asp-page-handler="ChangeTransactionCategory" asp-all-route-data="route" class="flex flex-wrap items-center gap-2">
+                        </select>
+                        <noscript><button type="submit" class="btn btn-secondary py-1 text-sm">Зберегти</button></noscript>
+                    </form>
+                    @if (transaction.IsManuallyCategorized)
+                    {
+                        <form method="post" asp-page="/Transactions" asp-page-handler="ResetTransactionCategory" asp-all-route-data="route" class="flex items-center gap-1 text-sm">
                             <input type="hidden" name="transactionId" value="@transaction.Id" />
-                            <label for="category-@transaction.Id" class="sr-only">Категорія транзакції</label>
-                            <select id="category-@transaction.Id" name="newCategoryId" data-autosubmit class="rounded-md border border-gray-300 px-3 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                @foreach (var category in BuiltInCategories.All)
-                                {
-                                    <option value="@category.Id" selected="@(category.Id == transaction.CategoryId)">@category.Name</option>
-                                }
-                            </select>
-                            <noscript><button type="submit" class="rounded-md bg-gray-200 px-3 py-1 text-gray-700">Зберегти</button></noscript>
+                            <span class="text-muted" data-mark="manual">змінено вручну</span>
+                            <button type="submit" class="btn btn-quiet py-0.5 text-sm">визначити автоматично</button>
                         </form>
-                        @if (transaction.IsManuallyCategorized)
-                        {
-                            <form method="post" asp-page="/Transactions" asp-page-handler="ResetTransactionCategory" asp-all-route-data="route" class="flex items-center gap-2">
-                                <input type="hidden" name="transactionId" value="@transaction.Id" />
-                                <span class="text-xs text-gray-500" data-mark="manual">змінено вручну</span>
-                                <button type="submit" class="text-xs text-blue-600 underline hover:text-blue-700">визначити автоматично</button>
-                            </form>
-                        }
-                        else if (transaction.CategoryRuleId is not null)
-                        {
-                            <a asp-page="/Rules" class="text-xs text-gray-500 underline hover:text-gray-700" data-mark="rule">за правилом</a>
-                        }
-                    </div>
+                    }
+                    else if (transaction.CategoryRuleId is not null)
+                    {
+                        <a asp-page="/Rules" class="link text-sm" data-mark="rule">за правилом</a>
+                    }
+                    @foreach (var group in groups)
+                    {
+                        <span class="badge" title="Група">@group.Name</span>
+                    }
                 </div>
             </li>
         }
@@ -83,16 +75,24 @@ else
         var previousPage = Model.RouteValues(view.PageNumber - 1);
         var nextPage = Model.RouteValues(view.PageNumber + 1);
         @* htmx fetches only the results; without JavaScript these are plain links. *@
-        <nav class="mt-6 flex items-center justify-center gap-4" aria-label="Сторінки"
+        <nav class="mt-6 flex items-center justify-between gap-4" aria-label="Сторінки"
              hx-boost="true" hx-target="#transaction-results" hx-swap="innerHTML show:window:top">
             @if (view.HasPrevious)
             {
-                <a asp-page="/Transactions" asp-all-route-data="previousPage" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">← Попередня</a>
+                <a asp-page="/Transactions" asp-all-route-data="previousPage" class="btn btn-secondary">Попередня</a>
             }
-            <span class="text-gray-600">Сторінка @view.PageNumber з @view.PageCount</span>
+            else
+            {
+                <span></span>
+            }
+            <span class="text-sm text-muted">Сторінка @view.PageNumber з @view.PageCount</span>
             @if (view.HasNext)
             {
-                <a asp-page="/Transactions" asp-all-route-data="nextPage" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Наступна →</a>
+                <a asp-page="/Transactions" asp-all-route-data="nextPage" class="btn btn-secondary">Наступна</a>
+            }
+            else
+            {
+                <span></span>
             }
         </nav>
     }

@@ -70,10 +70,10 @@ public sealed class OverviewTests(AppFixture fixture) : AppTestBase(fixture), IC
         var expenses = page.Document.QuerySelector("[data-kpi=expenses] [data-change]")!;
         Assert.Contains("40,0%", expenses.TextContent);
         Assert.Contains("було 50,00 грн", expenses.TextContent);
-        Assert.Contains("text-green-700", expenses.ClassName);
+        Assert.Equal("good", expenses.GetAttribute("data-tone"));
         // The balance went from −50 to +70.
         var balance = page.Document.QuerySelector("[data-kpi=balance] [data-change]")!.TextContent;
-        Assert.Contains("▲", balance);
+        Assert.Contains("↑", balance);
         Assert.Contains("120,00 грн", balance);
         Assert.Contains("було −50,00 грн", balance);
     }

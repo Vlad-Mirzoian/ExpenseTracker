@@ -2,29 +2,29 @@
 @model ExpenseTracker.Web.Pages.Auth.LoginModel
 @{
     ViewData["Title"] = "Вхід";
-    const string InputClass = "mt-1 w-full rounded-md border border-gray-300 px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500";
 }
-<div class="flex min-h-screen items-center justify-center px-4">
-    <div class="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
-        <h1 class="mb-6 text-center text-2xl font-semibold">Вхід</h1>
-        <form method="post" asp-route-returnUrl="@Model.ReturnUrl" class="space-y-4" novalidate>
-            <div asp-validation-summary="ModelOnly" class="text-sm text-red-600" role="alert"></div>
+<div class="mx-auto grid max-w-5xl items-center gap-10 lg:min-h-[80vh] lg:grid-cols-2">
+    <partial name="_AuthIntro" />
+    <div class="panel w-full max-w-md">
+        <h1 class="mb-6 text-3xl font-semibold">Вхід</h1>
+        <form method="post" asp-route-returnUrl="@Model.ReturnUrl" class="space-y-5" novalidate>
+            <div asp-validation-summary="ModelOnly" class="text-sm text-bad" role="alert"></div>
             <div>
-                <label asp-for="Input.UserName" class="block text-sm font-medium text-gray-700"></label>
-                <input asp-for="Input.UserName" autocomplete="username" autofocus class="@InputClass" />
-                <span asp-validation-for="Input.UserName" class="text-sm text-red-600"></span>
+                <label asp-for="Input.UserName" class="field-label"></label>
+                <input asp-for="Input.UserName" autocomplete="username" autofocus class="field" />
+                <span asp-validation-for="Input.UserName" class="mt-1 block text-sm text-bad"></span>
             </div>
             <div>
-                <label asp-for="Input.Password" class="block text-sm font-medium text-gray-700"></label>
-                <input asp-for="Input.Password" autocomplete="current-password" class="@InputClass" />
-                <span asp-validation-for="Input.Password" class="text-sm text-red-600"></span>
+                <label asp-for="Input.Password" class="field-label"></label>
+                <input asp-for="Input.Password" autocomplete="current-password" class="field" />
+                <span asp-validation-for="Input.Password" class="mt-1 block text-sm text-bad"></span>
             </div>
-            <label class="flex items-center gap-2 text-sm text-gray-700">
-                <input asp-for="Input.RememberMe" class="h-4 w-4 rounded border-gray-300" />
+            <label class="flex items-center gap-2 text-sm">
+                <input asp-for="Input.RememberMe" class="size-4 accent-accent" />
                 @Html.DisplayNameFor(m => m.Input.RememberMe)
             </label>
-            <button type="submit" class="w-full rounded-md bg-blue-600 px-4 py-3 text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500">Увійти</button>
+            <button type="submit" class="btn btn-primary w-full py-2.5">Увійти</button>
         </form>
-        <a asp-page="/Auth/Register" class="mt-4 block text-center text-blue-600 hover:text-blue-700 hover:underline">Реєстрація</a>
+        <p class="mt-6 text-sm text-muted">Ще немає облікового запису? <a asp-page="/Auth/Register" class="link">Зареєструватися</a></p>
     </div>
 </div>

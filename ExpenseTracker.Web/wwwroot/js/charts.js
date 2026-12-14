@@ -12,6 +12,9 @@
     const compact = new Intl.NumberFormat('uk-UA', { notation: 'compact', maximumFractionDigits: 1 });
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    // Axis labels and tooltips in the interface face.
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+
     // Colours come from the stylesheet (Styles/app.css), so that charts follow its palette.
     function color(name) {
         return getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
@@ -62,7 +65,8 @@
                     x: {
                         grid: { display: false },
                         border: { color: color('chart-axis') },
-                        ticks: { color: ink },
+                        // Level labels: Chart.js leaves some out when they do not fit.
+                        ticks: { color: ink, maxRotation: 0, autoSkipPadding: 12 },
                     },
                     y: {
                         beginAtZero: true,
@@ -78,7 +82,12 @@
                         align: 'start',
                         labels: { color: ink, boxWidth: 12, boxHeight: 12 },
                     },
+                    // Ink on paper, turned over: dark on a light page, light on a dark one.
                     tooltip: {
+                        backgroundColor: color('ink'),
+                        titleColor: color('paper'),
+                        bodyColor: color('paper'),
+                        footerColor: color('paper'),
                         boxWidth: 10,
                         boxHeight: 10,
                         boxPadding: 4,
@@ -118,4 +127,11 @@
     init(document);
     // Results replaced by htmx bring new canvases.
     document.addEventListener('htmx:load', (event) => init(event.detail.elt));
+    // The colours come from the theme: draw the charts again when it changes (see app.js).
+    document.addEventListener('themechange', () => {
+        document.querySelectorAll('canvas[data-chart="trend"]').forEach((canvas) => {
+            Chart.getChart(canvas)?.destroy();
+            trend(canvas);
+        });
+    });
 })();

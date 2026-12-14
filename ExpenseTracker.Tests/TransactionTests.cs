@@ -147,7 +147,7 @@ public sealed class TransactionTests(AppFixture fixture) : AppTestBase(fixture),
         Assert.Equal(["Сьогодні", "Тиждень тому", "Давно"], Descriptions(all));
         Assert.Equal(["Тиждень тому"], Descriptions(range));
         Assert.Equal(["Тиждень тому"], Descriptions(datesWithoutKey));
-        Assert.Contains("знайдено операцій: 1", range.Document.QuerySelector("[data-summary]")!.TextContent);
+        Assert.Equal("1", range.Document.QuerySelector("[data-summary] [data-count]")?.TextContent);
         Assert.Equal("20,00 грн", range.Document.QuerySelector("[data-total=expenses]")!.TextContent);
     }
 

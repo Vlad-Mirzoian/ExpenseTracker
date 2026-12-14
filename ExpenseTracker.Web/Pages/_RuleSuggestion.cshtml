@@ -3,14 +3,14 @@
 @if (Model.Suggestion is { } suggestion)
 {
     var description = string.IsNullOrWhiteSpace(suggestion.Description) ? "Без опису" : suggestion.Description;
-    <div data-rule-suggestion class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-blue-900">
-        <p>
+    <div data-rule-suggestion class="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-accent/30 bg-accent-soft px-5 py-4">
+        <p class="max-w-prose">
             Операцій «@description» в інших категоріях: <strong>@suggestion.SimilarCount</strong>.
             Перенести всі в «@TransactionsModel.CategoryName(suggestion.CategoryId)» і робити так з новими?
         </p>
         <form method="post" asp-page="/Transactions" asp-page-handler="CreateRuleFromTransaction" asp-all-route-data="Model.RouteValues(Model.Transactions.PageNumber)">
             <input type="hidden" name="transactionId" value="@suggestion.TransactionId" />
-            <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Так, для всіх «@description»</button>
+            <button type="submit" class="btn btn-primary">Так, для всіх «@description»</button>
         </form>
     </div>
 }

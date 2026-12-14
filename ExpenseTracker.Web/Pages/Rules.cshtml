@@ -2,81 +2,81 @@
 @model RulesModel
 @{
     ViewData["Title"] = "Правила категорій";
-    const string InputClass = "mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-blue-500";
+    ViewData["Section"] = Section.Rules;
 }
-<div class="mx-auto max-w-3xl p-6">
-    <div class="mb-6 flex items-baseline justify-between gap-2">
-        <h1 class="text-2xl font-bold">Правила категорій</h1>
-        <a asp-page="/Index" class="text-blue-600 hover:underline">← До огляду</a>
-    </div>
+<div class="max-w-3xl">
+    <h1 class="mb-2 text-4xl font-semibold tracking-tight">Правила категорій</h1>
+    <p class="mb-8 max-w-prose text-muted">
+        Правило переносить у вибрану категорію всі операції з таким описом, і збережені, і нові.
+        Регістр, пробіли й розділові знаки не важать: «АТБ-Маркет» і «атб маркет» однакові.
+    </p>
     <partial name="_Flash" />
 
-    <section class="mb-6 rounded-lg bg-white p-6 shadow-md">
-        <h2 class="mb-1 text-lg font-semibold">Нове правило</h2>
-        <p class="mb-4 text-sm text-gray-500">
-            Правило переносить у вибрану категорію всі операції з таким описом — і збережені, і нові.
-            Регістр, пробіли й розділові знаки не важать: «АТБ-Маркет» і «атб маркет» однакові.
-            «Містить» шукає також в імені отримувача переказу.
-        </p>
+    <section class="panel mb-10" aria-labelledby="new-rule-title">
+        <h2 id="new-rule-title" class="mb-4 text-xl font-semibold">Нове правило</h2>
         <form method="post" asp-page-handler="Create" class="grid gap-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
             <div>
-                <label for="rule-text" class="block text-sm font-medium text-gray-700">Опис або його частина</label>
-                <input id="rule-text" name="text" type="text" required maxlength="@CategoryRule.TextMaxLength" class="@InputClass" placeholder="Наприклад, uklon" />
+                <label for="rule-text" class="field-label">Опис або його частина</label>
+                <input id="rule-text" name="text" type="text" required maxlength="@CategoryRule.TextMaxLength" class="field" placeholder="Наприклад, uklon" />
             </div>
             <div>
-                <label for="rule-match" class="block text-sm font-medium text-gray-700">Умова</label>
-                <select id="rule-match" name="match" class="@InputClass">
+                <label for="rule-match" class="field-label">Умова</label>
+                <select id="rule-match" name="match" class="field">
                     <option value="@RuleMatch.Contains">містить</option>
                     <option value="@RuleMatch.Equals">дорівнює</option>
                 </select>
             </div>
             <div>
-                <label for="rule-category" class="block text-sm font-medium text-gray-700">Категорія</label>
-                <select id="rule-category" name="categoryId" class="@InputClass">
+                <label for="rule-category" class="field-label">Категорія</label>
+                <select id="rule-category" name="categoryId" class="field">
                     @foreach (var category in BuiltInCategories.All)
                     {
                         <option value="@category.Id">@category.Name</option>
                     }
                 </select>
             </div>
-            <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700 sm:col-span-3 sm:justify-self-start">Додати правило</button>
+            <p class="text-sm text-muted sm:col-span-3">«Містить» шукає також в імені отримувача переказу.</p>
+            <button type="submit" class="btn btn-primary sm:col-span-3 sm:justify-self-start">Додати правило</button>
         </form>
     </section>
 
-    <section class="rounded-lg bg-white p-6 shadow-md">
-        <h2 class="mb-1 text-lg font-semibold">Ваші правила</h2>
-        <p class="mb-4 text-sm text-gray-500">
-            Правила перевіряються згори донизу: спершу «дорівнює», потім «містить» — довші раніше.
+    <section aria-labelledby="rules-title">
+        <h2 id="rules-title" class="text-xl font-semibold">Ваші правила</h2>
+        <p class="mb-4 mt-1 max-w-prose text-sm text-muted">
+            Перевіряються згори донизу: спершу «дорівнює», потім «містить», довші раніше.
             Категорія, вибрана для операції вручну, важливіша за будь-яке правило.
         </p>
         @if (Model.Rules.Count == 0)
         {
-            <p class="text-gray-600">Правил ще немає. Їх можна додати тут або зі списку операцій: змініть категорію операції — і застосунок запропонує зробити так з усіма подібними.</p>
+            <div class="panel text-muted">
+                Правил ще немає. Додайте перше вище або змініть категорію операції в списку операцій:
+                застосунок запропонує зробити так з усіма подібними.
+            </div>
         }
         else
         {
-            <ul class="divide-y divide-gray-200">
+            <ul class="divide-y divide-rule overflow-hidden rounded-xl border border-rule bg-surface">
                 @foreach (var rule in Model.Rules)
                 {
-                    <li class="flex flex-wrap items-center gap-3 py-3" data-rule="@rule.Id">
+                    <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5" data-rule="@rule.Id">
                         <div class="min-w-0 flex-1">
-                            <p class="break-words"><span class="text-gray-500">Опис @RulesModel.MatchName(rule.Match)</span> «<span class="font-medium">@rule.Text</span>»</p>
-                            <p class="text-sm text-gray-500">Операцій: @rule.TransactionCount</p>
+                            <p class="break-words"><span class="text-muted">Опис @RulesModel.MatchName(rule.Match)</span> «<span class="font-medium">@rule.Text</span>»</p>
+                            <p class="text-sm text-muted">Операцій: <span class="money">@rule.TransactionCount</span></p>
                         </div>
                         <form method="post" asp-page-handler="ChangeCategory" class="flex items-center gap-2">
                             <input type="hidden" name="ruleId" value="@rule.Id" />
                             <label for="rule-category-@rule.Id" class="sr-only">Категорія правила «@rule.Text»</label>
-                            <select id="rule-category-@rule.Id" name="categoryId" data-autosubmit class="rounded-md border border-gray-300 px-3 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <select id="rule-category-@rule.Id" name="categoryId" data-autosubmit class="field w-auto py-1 text-sm">
                                 @foreach (var category in BuiltInCategories.All)
                                 {
                                     <option value="@category.Id" selected="@(category.Id == rule.CategoryId)">@category.Name</option>
                                 }
                             </select>
-                            <noscript><button type="submit" class="rounded-md bg-gray-200 px-3 py-1 text-gray-700">Зберегти</button></noscript>
+                            <noscript><button type="submit" class="btn btn-secondary py-1 text-sm">Зберегти</button></noscript>
                         </form>
                         <form method="post" asp-page-handler="Delete">
                             <input type="hidden" name="ruleId" value="@rule.Id" />
-                            <button type="submit" class="rounded-md px-3 py-1 text-red-600 hover:bg-red-50" aria-label="Видалити правило «@rule.Text»">Видалити</button>
+                            <button type="submit" class="btn btn-quiet py-1 text-sm text-bad hover:bg-bad-soft" aria-label="Видалити правило «@rule.Text»">Видалити</button>
                         </form>
                     </li>
                 }

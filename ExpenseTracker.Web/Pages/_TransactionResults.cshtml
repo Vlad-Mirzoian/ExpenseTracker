@@ -14,24 +14,24 @@
     <partial name="_ResetFilters" view-data="@(new ViewDataDictionary(ViewData) { ["SwapOutOfBand"] = true })" />
 }
 <partial name="_RuleSuggestion" />
-<div class="mb-4">
-    <h2 class="text-xl font-semibold" data-results-title>
-        @Model.Heading
+<div class="mb-6">
+    <h2 class="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xl font-semibold" data-results-title>
+        <span>@Model.Heading</span>
         @if (Model.Group is not null)
         {
-            <span class="ml-2 inline-block rounded-full bg-blue-100 px-2 py-1 align-middle text-xs font-normal text-blue-800">Група</span>
+            <span class="badge font-sans">Група</span>
         }
     </h2>
     @if (Model.MerchantName is not null)
     {
-        <p class="mt-1 text-sm text-gray-600" data-merchant>
+        <p class="mt-1 text-sm text-muted" data-merchant>
             Операції з цим описом.
-            <a href="@Model.Link(("merchant", null))" class="text-blue-700 hover:underline">Усі продавці</a>
+            <a href="@Model.Link(("merchant", null))" class="link">Усі продавці</a>
         </p>
     }
     @if (Model.Group is { } viewedGroup)
     {
-        <p class="mt-1 text-sm text-gray-600">
+        <p class="mt-1 max-w-prose text-sm text-muted">
             @if (viewedGroup.CategoryIds.Count > 0)
             {
                 @:Категорії: @string.Join(", ", viewedGroup.CategoryIds.Select(TransactionsModel.CategoryName)).
@@ -42,38 +42,51 @@
             }
         </p>
     }
-    <p class="mt-1 text-sm text-gray-600" data-summary>
-        @Display.PeriodTitle(Model.Period) · знайдено операцій: <span data-count>@view.TotalCount</span>
+    <dl class="mt-3 flex flex-wrap gap-x-8 gap-y-2" data-summary>
+        <div>
+            <dt class="text-sm text-muted">Період</dt>
+            <dd>@Display.PeriodTitle(Model.Period)</dd>
+        </div>
+        <div>
+            <dt class="text-sm text-muted">Знайдено операцій</dt>
+            <dd class="money" data-count>@view.TotalCount</dd>
+        </div>
         @if (totals.Expenses != 0)
         {
-            @:· витрати <span data-total="expenses">@Display.Money(totals.Expenses)</span>
+            <div>
+                <dt class="text-sm text-muted">Витрати</dt>
+                <dd class="money" data-total="expenses">@Display.Money(totals.Expenses)</dd>
+            </div>
         }
         @if (totals.Income != 0)
         {
-            @:· надходження <span data-total="income">@Display.Money(totals.Income)</span>
+            <div>
+                <dt class="text-sm text-muted">Надходження</dt>
+                <dd class="money" data-total="income">@Display.Money(totals.Income)</dd>
+            </div>
         }
-    </p>
+    </dl>
 </div>
 
 @if (view.Merchants.Count > 0 || Model.Trend is not null)
 {
-    <div class="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <div class="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
         @if (view.Merchants.Count > 0)
         {
             var merchants = new RankedList(
                 view.Merchants.Select(m => new RankedRow(m.Name, m.Amount, Model.MerchantLink(m))).ToList(),
                 Tone.Expense,
                 totals.Expenses);
-            <section class="rounded-lg bg-white p-5 shadow-sm" data-section="merchants" aria-labelledby="merchants-title">
-                <h3 id="merchants-title" class="mb-3 text-lg font-semibold">Куди пішли гроші</h3>
+            <section class="panel" data-section="merchants" aria-labelledby="merchants-title">
+                <h3 id="merchants-title" class="mb-4 text-xl font-semibold">Куди пішли гроші</h3>
                 <partial name="_Ranked" model="merchants" />
             </section>
         }
         @if (Model.Trend is { } trend)
         {
-            <section class="rounded-lg bg-white p-5 shadow-sm" data-section="months" aria-labelledby="months-title">
-                <h3 id="months-title" class="mb-1 text-lg font-semibold">За місяцями</h3>
-                <p class="mb-3 text-sm text-gray-500">@trend.Series за місяцями до @Display.MonthNameOf(trend.Months[^1].Month) включно, з тими самими фільтрами.</p>
+            <section class="panel @(view.Merchants.Count == 0 ? "lg:col-span-2" : null)" data-section="months" aria-labelledby="months-title">
+                <h3 id="months-title" class="text-xl font-semibold">За місяцями</h3>
+                <p class="mb-4 mt-1 text-sm text-muted">@trend.Series за місяцями до @Display.MonthNameOf(trend.Months[^1].Month) включно, з тими самими фільтрами.</p>
                 <partial name="_Trend" model="trend" />
             </section>
         }

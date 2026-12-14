@@ -2,30 +2,14 @@
 @model IndexModel
 @{
     ViewData["Title"] = "Огляд";
-    ViewData["HasSidebar"] = true;
-    var overview = Model.Overview;
-    var totals = overview.Totals;
 }
-<div class="flex min-h-[calc(100vh-4rem)]">
+@section Rail {
     <partial name="_Sidebar" model="Model.Sidebar" />
-    <main class="min-w-0 flex-1 p-6">
-        <div class="mx-auto max-w-6xl">
-            <partial name="_Flash" />
-            <partial name="_SyncStatus" />
-
-            <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-                <h1 class="text-2xl font-bold">Огляд</h1>
-                @if (overview.FirstDay is { } firstDay)
-                {
-                    <p class="text-sm text-gray-500" data-first-day>Дані з @Display.Day(firstDay)</p>
-                }
-            </div>
-            <partial name="_PeriodBar" />
-
-            <partial name="_Overview" />
-        </div>
-    </main>
-</div>
+}
+<partial name="_Flash" />
+<partial name="_SyncStatus" />
+<partial name="_PeriodBar" />
+<partial name="_Overview" />
 <partial name="_GroupDialogs" />
 
 @section Scripts {

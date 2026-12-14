@@ -1,45 +1,54 @@
 ﻿@model IndexModel
-@* The period of the overview: the months around it, the presets and the user's own dates. One row above everything it scopes. *@
+@* The period is the headline of the overview: months turn like pages of a statement, the presets
+   and the user's own dates sit under it. *@
 @{
     var period = Model.Period;
     var previousMonth = period.MonthAway(-1, Model.Today);
     var nextMonth = period.MonthAway(1, Model.Today) is { } next && next.From <= Model.Today ? next : null;
-    const string Pill = "rounded-full px-3 py-1 text-sm transition";
-    const string Arrow = "rounded-md px-2 py-1 text-gray-700 hover:bg-gray-200";
+    var custom = period.Key == Period.Custom;
+    const string Arrow = "grid size-10 shrink-0 place-items-center rounded-full border border-rule font-serif text-2xl leading-none text-ink hover:border-line hover:bg-surface";
 }
-<div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3" data-period="@period.Key">
-    <div class="flex items-center gap-1">
-        @if (previousMonth is not null)
+<header class="mb-8" data-period="@period.Key">
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div class="flex min-w-0 items-center gap-3">
+            @if (previousMonth is not null)
+            {
+                <a asp-page="/Index" asp-all-route-data="previousMonth.RouteValues.With()" class="@Arrow" aria-label="Попередній місяць: @Display.PeriodTitle(previousMonth)"><span aria-hidden="true">‹</span></a>
+            }
+            <h1 class="min-w-0 text-4xl font-semibold tracking-tight sm:text-display">
+                <span class="sr-only">Огляд: </span><span data-period-title>@Display.PeriodTitle(period)</span>
+            </h1>
+            @if (nextMonth is not null)
+            {
+                <a asp-page="/Index" asp-all-route-data="nextMonth.RouteValues.With()" class="@Arrow" aria-label="Наступний місяць: @Display.PeriodTitle(nextMonth)"><span aria-hidden="true">›</span></a>
+            }
+        </div>
+        @if (Model.Overview.FirstDay is { } firstDay)
         {
-            <a asp-page="/Index" asp-all-route-data="previousMonth.RouteValues.With()" class="@Arrow" aria-label="Попередній місяць: @Display.PeriodTitle(previousMonth)">‹</a>
-        }
-        <p class="px-1 text-lg font-semibold" data-period-title>@Display.PeriodTitle(period)</p>
-        @if (nextMonth is not null)
-        {
-            <a asp-page="/Index" asp-all-route-data="nextMonth.RouteValues.With()" class="@Arrow" aria-label="Наступний місяць: @Display.PeriodTitle(nextMonth)">›</a>
+            <p class="text-sm text-muted" data-first-day>Дані з @Display.Day(firstDay)</p>
         }
     </div>
-    <nav aria-label="Період" class="flex flex-wrap gap-1">
-        @foreach (var (key, name) in Period.Presets)
-        {
-            var selected = key == period.Key;
-            <a asp-page="/Index" asp-route-period="@key" aria-current="@(selected ? "page" : null)"
-               class="@Pill @(selected ? "bg-gray-900 text-white" : "bg-white text-gray-700 hover:bg-gray-200")">@name</a>
-        }
-    </nav>
-    <details class="relative" open="@(period.Key == Period.Custom)">
-        <summary class="@Pill cursor-pointer bg-white text-gray-700 hover:bg-gray-200 @(period.Key == Period.Custom ? "ring-2 ring-gray-900" : null)">Свої дати</summary>
-        <form method="get" asp-page="/Index" class="mt-2 flex flex-wrap items-end gap-2">
-            <input type="hidden" name="period" value="@Period.Custom" />
-            <label class="text-sm text-gray-600">
-                З
-                <input type="date" name="from" value="@(period.Key == Period.Custom && period.From is { } from ? Period.Iso(from) : null)" class="ml-1 rounded-md border border-gray-300 px-2 py-1" />
-            </label>
-            <label class="text-sm text-gray-600">
-                по
-                <input type="date" name="to" value="@(period.Key == Period.Custom ? Period.Iso(period.To) : null)" class="ml-1 rounded-md border border-gray-300 px-2 py-1" />
-            </label>
-            <button type="submit" class="rounded-md bg-blue-600 px-3 py-1 text-white transition hover:bg-blue-700">Показати</button>
-        </form>
-    </details>
-</div>
+    <div class="mt-4 flex flex-wrap items-start gap-2">
+        <nav aria-label="Період" class="flex flex-wrap gap-1.5">
+            @foreach (var (key, name) in Period.Presets)
+            {
+                <a asp-page="/Index" asp-route-period="@key" class="chip" aria-current="@(key == period.Key ? "page" : null)">@name</a>
+            }
+        </nav>
+        <details open="@custom">
+            <summary class="chip" aria-current="@(custom ? "true" : null)">Свої дати</summary>
+            <form method="get" asp-page="/Index" class="mt-2 flex flex-wrap items-end gap-2">
+                <input type="hidden" name="period" value="@Period.Custom" />
+                <label>
+                    <span class="field-label">З</span>
+                    <input type="date" name="from" value="@(custom && period.From is { } from ? Period.Iso(from) : null)" class="field" />
+                </label>
+                <label>
+                    <span class="field-label">По</span>
+                    <input type="date" name="to" value="@(custom ? Period.Iso(period.To) : null)" class="field" />
+                </label>
+                <button type="submit" class="btn btn-primary">Показати</button>
+            </form>
+        </details>
+    </div>
+</header>

@@ -1,32 +1,35 @@
 ﻿@model IndexModel
-@* The overview of the period: totals against the period before, then categories, merchants, months and groups. *@
+@* The overview of the period: a statement of the totals against the period before, then
+   categories, merchants, months and groups. *@
 @{
     var overview = Model.Overview;
     var totals = overview.Totals;
     var previous = overview.PreviousTotals;
-    const string Card = "rounded-lg bg-white p-5 shadow-sm";
 
-    void Kpi(string key, string label, decimal value, decimal? before, bool upIsGood, bool inPercent)
+    void Figure(string key, string label, decimal value, decimal? before, bool upIsGood, bool inPercent)
     {
-        <div class="@Card" data-kpi="@key">
-            <p class="text-sm text-gray-500">@label</p>
-            <p class="mt-1 text-2xl font-semibold text-gray-900" data-value>@(key == "balance" ? Display.MoneyChange(value) : Display.Money(value))</p>
+        var signed = key == "balance";
+        <div class="py-4 sm:px-6 sm:first:pl-0 sm:last:pr-0" data-kpi="@key">
+            <p class="text-sm text-muted">@label</p>
+            <p class="money mt-1 text-3xl font-medium lg:text-4xl" data-value>@(signed ? Display.MoneyChange(value) : Display.Money(value))</p>
             @if (before is { } was)
             {
                 var change = value - was;
-                var tone = change == 0 ? "text-gray-500" : change > 0 == upIsGood ? "text-green-700" : "text-red-700";
-                <p class="mt-1 text-sm @tone" data-change>
+                var tone = change == 0 ? "same" : change > 0 == upIsGood ? "good" : "bad";
+                <p class="mt-1.5 flex flex-wrap gap-x-2 text-sm" data-change data-tone="@tone">
                     @if (change == 0)
                     {
-                        @:без змін
+                        <span class="text-muted">без змін</span>
                     }
                     else
                     {
-                        <span aria-hidden="true">@(change > 0 ? "▲" : "▼")</span>
-                        <span class="sr-only">@(change > 0 ? "Більше на" : "Менше на")</span>
-                        @(inPercent && was > 0 ? Display.Percent((double)(Math.Abs(change) / was * 100)) : Display.Money(Math.Abs(change)))
+                        <span class="font-medium @(tone == "good" ? "text-good" : "text-bad")">
+                            <span aria-hidden="true">@(change > 0 ? "↑" : "↓")</span>
+                            <span class="sr-only">@(change > 0 ? "Більше на" : "Менше на")</span>
+                            @(inPercent && was > 0 ? Display.Percent((double)(Math.Abs(change) / was * 100)) : Display.Money(Math.Abs(change)))
+                        </span>
                     }
-                    <span class="text-gray-500">· було @(key == "balance" ? Display.MoneyChange(was) : Display.Money(was))</span>
+                    <span class="text-muted">було <span class="money">@(signed ? Display.MoneyChange(was) : Display.Money(was))</span></span>
                 </p>
             }
         </div>
@@ -58,43 +61,47 @@
     var expenseGroups = Groups(t => t.Expenses, Tone.Expense, totals.Expenses);
     var incomeGroups = Groups(t => t.Income, Tone.Income, totals.Income);
 }
-@if (overview.Previous is { } previousPeriod)
-{
-    <p class="mb-2 text-sm text-gray-500" data-compared-with>Порівняно з @Display.Range(previousPeriod.From, previousPeriod.To)</p>
-}
-<div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3" data-section="totals">
-    @{
-        Kpi("expenses", "Витрати", totals.Expenses, previous?.Expenses, upIsGood: false, inPercent: true);
-        Kpi("income", "Надходження", totals.Income, previous?.Income, upIsGood: true, inPercent: true);
-        Kpi("balance", "Сальдо", totals.Balance, previous?.Balance, upIsGood: true, inPercent: false);
+<section aria-label="Підсумки за період" class="mb-10" data-section="totals">
+    <div class="grid grid-cols-1 divide-y divide-rule border-y border-rule sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        @{
+            Figure("expenses", "Витрати", totals.Expenses, previous?.Expenses, upIsGood: false, inPercent: true);
+            Figure("income", "Надходження", totals.Income, previous?.Income, upIsGood: true, inPercent: true);
+            Figure("balance", "Сальдо", totals.Balance, previous?.Balance, upIsGood: true, inPercent: false);
+        }
+    </div>
+    @if (overview.Previous is { } previousPeriod)
+    {
+        <p class="mt-2 text-sm text-muted" data-compared-with>Порівняно з @Display.Range(previousPeriod.From, previousPeriod.To)</p>
     }
-</div>
+</section>
 
 @if (overview.IsEmpty)
 {
-    <div class="@Card text-gray-600" data-empty>
+    <div class="panel max-w-xl" data-empty>
         @if (overview.FirstDay is null)
         {
-            @:Операцій ще немає. Вони з’являться після синхронізації з Monobank.
+            <h2 class="text-xl font-semibold">Операцій ще немає</h2>
+            <p class="mt-2 text-muted">Вони з’являться тут після першої синхронізації з Monobank: спершу останній місяць, далі історія.</p>
         }
         else
         {
-            @:Операцій за цей період немає.
-            <a asp-page="/Index" asp-route-period="@Period.AllTime" class="text-blue-700 hover:underline">Показати весь час</a>
+            <h2 class="text-xl font-semibold">За цей період операцій немає</h2>
+            <p class="mt-2 text-muted">Виберіть інший місяць або подивіться всю історію.</p>
+            <a asp-page="/Index" asp-route-period="@Period.AllTime" class="btn btn-secondary mt-4">Показати весь час</a>
         }
     </div>
 }
 else
 {
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section class="@Card" data-section="expenses" aria-labelledby="expenses-title">
-            <div class="mb-3 flex items-baseline justify-between gap-2">
-                <h2 id="expenses-title" class="text-lg font-semibold">Витрати за категоріями</h2>
-                <a href="@Model.TransactionsUrl(("direction", "out"))" class="text-sm text-blue-700 hover:underline">Усі списання</a>
+        <section class="panel" data-section="expenses" aria-labelledby="expenses-title">
+            <div class="mb-4 flex items-baseline justify-between gap-3">
+                <h2 id="expenses-title" class="text-xl font-semibold">Витрати за категоріями</h2>
+                <a href="@Model.TransactionsUrl(("direction", "out"))" class="link shrink-0 text-sm">Усі списання</a>
             </div>
             @if (overview.Expenses.Count == 0)
             {
-                <p class="text-gray-600">Витрат за цей період немає.</p>
+                <p class="text-muted">Витрат за цей період немає.</p>
             }
             else
             {
@@ -102,12 +109,12 @@ else
             }
         </section>
 
-        <section class="@Card" data-section="merchants" aria-labelledby="merchants-title">
-            <h2 id="merchants-title" class="mb-1 text-lg font-semibold">Де найбільше витрат</h2>
-            <p class="mb-3 text-sm text-gray-500">Покупки й послуги за описом операції, з урахуванням повернень.</p>
+        <section class="panel" data-section="merchants" aria-labelledby="merchants-title">
+            <h2 id="merchants-title" class="text-xl font-semibold">Де найбільше витрат</h2>
+            <p class="mb-4 mt-1 text-sm text-muted">Операції з однаковим описом, повернення вже віднято.</p>
             @if (overview.Merchants.Count == 0)
             {
-                <p class="text-gray-600">Покупок за цей період немає.</p>
+                <p class="text-muted">Покупок за цей період немає.</p>
             }
             else
             {
@@ -117,39 +124,39 @@ else
 
         @if (Model.Trend is { } trend)
         {
-            <section class="@Card lg:col-span-2" data-section="months" aria-labelledby="months-title">
-                <h2 id="months-title" class="mb-1 text-lg font-semibold">Динаміка</h2>
-                <p class="mb-3 text-sm text-gray-500">@trend.Series за місяцями до @Display.MonthNameOf(trend.Months[^1].Month) включно. Клацніть місяць, щоб відкрити його огляд.</p>
+            <section class="panel lg:col-span-2" data-section="months" aria-labelledby="months-title">
+                <h2 id="months-title" class="text-xl font-semibold">Динаміка</h2>
+                <p class="mb-4 mt-1 text-sm text-muted">@trend.Series за місяцями до @Display.MonthNameOf(trend.Months[^1].Month) включно. Клацніть місяць, щоб відкрити його огляд.</p>
                 <partial name="_Trend" model="trend" />
             </section>
         }
 
         @if (expenseGroups.Rows.Count > 0 || incomeGroups.Rows.Count > 0)
         {
-            <section class="@Card" data-section="groups" aria-labelledby="groups-title">
-                <h2 id="groups-title" class="mb-1 text-lg font-semibold">Групи</h2>
-                <p class="mb-3 text-sm text-gray-500">Частка від усіх витрат чи надходжень. Групи можуть перетинатися, тож разом не складаються в 100%.</p>
+            <section class="panel" data-section="groups" aria-labelledby="groups-section-title">
+                <h2 id="groups-section-title" class="text-xl font-semibold">Групи</h2>
+                <p class="mb-4 mt-1 text-sm text-muted">Частка від усіх витрат чи надходжень. Групи можуть перетинатися, тож разом не дають 100%.</p>
                 @if (expenseGroups.Rows.Count > 0)
                 {
-                    <h3 class="mb-1 text-sm font-medium text-gray-700">Витрати</h3>
+                    <h3 class="mb-1 font-sans text-sm font-semibold text-muted">Витрати</h3>
                     <partial name="_Ranked" model="expenseGroups" />
                 }
                 @if (incomeGroups.Rows.Count > 0)
                 {
-                    <h3 class="mb-1 mt-4 text-sm font-medium text-gray-700">Надходження</h3>
+                    <h3 class="mb-1 mt-5 font-sans text-sm font-semibold text-muted">Надходження</h3>
                     <partial name="_Ranked" model="incomeGroups" />
                 }
             </section>
         }
 
-        <section class="@Card" data-section="income" aria-labelledby="income-title">
-            <div class="mb-3 flex items-baseline justify-between gap-2">
-                <h2 id="income-title" class="text-lg font-semibold">Надходження за категоріями</h2>
-                <a href="@Model.TransactionsUrl(("direction", "in"))" class="text-sm text-blue-700 hover:underline">Усі зарахування</a>
+        <section class="panel" data-section="income" aria-labelledby="income-title">
+            <div class="mb-4 flex items-baseline justify-between gap-3">
+                <h2 id="income-title" class="text-xl font-semibold">Надходження за категоріями</h2>
+                <a href="@Model.TransactionsUrl(("direction", "in"))" class="link shrink-0 text-sm">Усі зарахування</a>
             </div>
             @if (overview.Income.Count == 0)
             {
-                <p class="text-gray-600">Надходжень за цей період немає.</p>
+                <p class="text-muted">Надходжень за цей період немає.</p>
             }
             else
             {

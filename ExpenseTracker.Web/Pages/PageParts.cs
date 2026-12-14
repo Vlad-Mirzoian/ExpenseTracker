@@ -4,15 +4,26 @@ using Microsoft.AspNetCore.Routing;
 
 namespace ExpenseTracker.Web.Pages;
 
+/// <summary>The parts of the app in the menu. A page names its own in <c>ViewData["Section"]</c> or in its <see cref="SidebarState"/>.</summary>
 public enum Section
 {
     Overview,
     Transactions,
+    Rules,
+    Settings,
 }
 
 /// <summary>What the sidebar lists and which item is selected. Its links keep the period.</summary>
 public sealed record SidebarState(
-    IReadOnlyList<GroupItem> Groups, Period Period, Section Section, Guid? CategoryId = null, Guid? GroupId = null);
+    IReadOnlyList<GroupItem> Groups, Period Period, Section Section, Guid? CategoryId = null, Guid? GroupId = null)
+{
+    /// <summary>The menu links: a group or a category in view is the current item instead of «Операції».</summary>
+    public NavState Nav => new(Section == Section.Transactions && (CategoryId is not null || GroupId is not null) ? null : Section, Period.RouteValues);
+}
+
+/// <param name="Current">The part of the app on screen, marked in the menu; none when a group or category is.</param>
+/// <param name="Period">The period in view, which the overview and operations links keep.</param>
+public sealed record NavState(Section? Current, IReadOnlyDictionary<string, string>? Period = null);
 
 public static class RouteValues
 {

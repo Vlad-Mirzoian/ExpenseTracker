@@ -1,4 +1,5 @@
 ﻿@model IndexModel
+@* How fresh the data is, and what to do when Monobank stopped answering. *@
 @{
     var status = Model.Monobank;
 }
@@ -6,22 +7,25 @@
 {
     @if (status.TokenInvalid)
     {
-        <div role="alert" data-monobank="token-invalid" class="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-red-800">
-            @(status.LastError ?? "Monobank не приймає токен.")
-            <a asp-page="/Account/Settings" asp-fragment="monobank" class="font-medium underline">Вказати новий токен</a>
+        <div role="alert" data-monobank="token-invalid" class="mb-6 rounded-lg border border-bad/30 bg-bad-soft px-4 py-3 text-ink">
+            <p class="font-medium text-bad">@(status.LastError ?? "Monobank не приймає токен.")</p>
+            <p class="mt-1">
+                Нові операції не завантажуються, показано збережені дані.
+                <a asp-page="/Account/Settings" asp-fragment="monobank" class="link">Вказати новий токен</a>
+            </p>
         </div>
     }
     else if (status.LastError is not null)
     {
-        <div role="status" data-monobank="error" class="mb-4 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-yellow-800">
+        <div role="status" data-monobank="error" class="mb-6 rounded-lg border border-warn/30 bg-warn-soft px-4 py-3">
             @status.LastError Показано збережені дані.
         </div>
     }
 
-    <div data-monobank="status" class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">
+    <div data-monobank="status" class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
         @if (!status.HasAccountsInStats)
         {
-            <span>Жоден рахунок не враховується в статистиці. <a asp-page="/Account/Settings" asp-fragment="monobank" class="text-blue-600 hover:underline">Вибрати рахунки</a></span>
+            <span>Жоден рахунок не враховується в статистиці. <a asp-page="/Account/Settings" asp-fragment="monobank" class="link">Вибрати рахунки</a></span>
         }
         else
         {
@@ -37,7 +41,7 @@
             else if (!status.TokenInvalid)
             {
                 <form method="post" asp-page="/Index" asp-page-handler="Refresh" asp-all-route-data="Model.Period.RouteValues.With()">
-                    <button type="submit" class="rounded-md border border-gray-300 bg-white px-3 py-1 text-gray-700 transition hover:bg-gray-50">Оновити зараз</button>
+                    <button type="submit" class="btn btn-quiet -ml-2 text-sm">Оновити зараз</button>
                 </form>
             }
         }

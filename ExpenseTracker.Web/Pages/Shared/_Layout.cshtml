@@ -5,6 +5,9 @@
     // htmx sends the antiforgery token in a header with every request (see AddAntiforgery in Program.cs).
     var antiforgeryToken = Antiforgery.GetAndStoreTokens(Context).RequestToken;
     var antiforgeryHeader = $"{{\"{AntiforgerySetup.HeaderName}\":\"{antiforgeryToken}\"}}";
+    var userName = User.Identity?.Name ?? string.Empty;
+    var section = ViewData["Section"] as Section?;
+    var settingsCurrent = section == Section.Settings;
 }
 <!DOCTYPE html>
 <html lang="uk">
@@ -13,40 +16,84 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@(title is null ? "Трекер витрат" : $"{title} · Трекер витрат")</title>
     <link rel="icon" href="~/favicon.ico" />
+    @* Applies a theme chosen in the menu before the page is drawn: no flash of the other one. *@
+    <script src="~/js/theme.js" asp-append-version="true"></script>
     @* Every file is served by the app itself: the Content-Security-Policy allows no other origin. *@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     @* No eval or inline styles (CSP), and no copies of pages with financial data in localStorage. *@
     <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"historyCacheSize":0,"refreshOnHistoryMiss":true,"selfRequestsOnly":true}' />
     <script src="~/lib/htmx/htmx.min.js" asp-append-version="true" defer></script>
 </head>
-<body class="bg-gray-100 text-gray-900" hx-headers="@antiforgeryHeader">
+<body hx-headers="@antiforgeryHeader">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">Перейти до змісту</a>
     @if (signedIn)
     {
-        <nav class="fixed inset-x-0 top-0 z-20 bg-white shadow-md">
-            <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">
-                <div class="flex items-center gap-4">
-                    @if (ViewData["HasSidebar"] is true)
-                    {
-                        <button type="button" class="text-gray-600 hover:text-gray-900 md:hidden" aria-label="Відкрити меню" aria-controls="sidebar" data-action="toggle-sidebar">
-                            <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path>
+        <div class="lg:flex">
+            <header class="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-rule bg-paper px-2 lg:hidden">
+                <button type="button" class="btn btn-quiet" data-action="open-menu" aria-controls="menu" aria-haspopup="dialog">
+                    <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h10" />
+                    </svg>
+                    Меню
+                </button>
+                <a asp-page="/Index" class="font-serif text-lg font-semibold">Трекер витрат</a>
+            </header>
+
+            @* A column beside the page on wide screens; on narrow ones the same element opens as a modal drawer. *@
+            <dialog id="menu" class="rail" aria-label="Меню">
+                @* Brand and account stay in view; only the links between them scroll when there are many. *@
+                <div class="flex h-full w-full flex-col gap-4 py-5">
+                    <div class="flex shrink-0 items-center justify-between gap-2 px-6">
+                        <a asp-page="/Index" class="font-serif text-xl font-semibold">Трекер витрат</a>
+                        <button type="button" class="btn btn-quiet -mr-2 lg:hidden" data-action="close-dialog" aria-label="Закрити меню">
+                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18" />
                             </svg>
                         </button>
-                    }
-                    <a asp-page="/Index" class="text-xl font-bold text-gray-900">Трекер витрат</a>
+                    </div>
+
+                    <div class="min-h-0 flex-1 overflow-y-auto px-3 py-1">
+                        @if (IsSectionDefined("Rail"))
+                        {
+                            @RenderSection("Rail")
+                        }
+                        else
+                        {
+                            <partial name="_Nav" model="new NavState(section)" />
+                        }
+                    </div>
+
+                    <div class="mx-3 shrink-0 space-y-1 border-t border-rule pt-4">
+                        <a asp-page="/Account/Settings" class="rail-link gap-3" aria-current="@(settingsCurrent ? "page" : null)">
+                            <span class="grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft font-semibold text-accent" aria-hidden="true">@(userName.Length > 0 ? userName[..1].ToUpperInvariant() : "?")</span>
+                            <span class="min-w-0">
+                                <span class="block truncate">@userName</span>
+                                <span class="block text-xs font-normal text-muted">Налаштування</span>
+                            </span>
+                        </a>
+                        <div class="flex items-center justify-between gap-2 px-1">
+                            <button type="button" class="btn btn-quiet text-sm" data-action="cycle-theme" data-theme-button>Тема: як у системі</button>
+                            <form method="post" asp-page="/Auth/Logout">
+                                <button type="submit" class="btn btn-quiet text-sm">Вийти</button>
+                            </form>
+                        </div>
+                    </div>
                 </div>
-                <div class="flex items-center gap-3">
-                    <a asp-page="/Account/Settings" class="rounded-md px-3 py-2 text-gray-700 hover:bg-gray-100" title="Налаштування облікового запису">@User.Identity!.Name</a>
-                    <form method="post" asp-page="/Auth/Logout">
-                        <button type="submit" class="rounded-md bg-gray-200 px-4 py-2 text-gray-700 transition hover:bg-gray-300">Вийти</button>
-                    </form>
+            </dialog>
+
+            <main id="main" class="min-w-0 flex-1 px-4 pb-16 pt-6 sm:px-8 lg:px-12 lg:pt-10">
+                <div class="mx-auto max-w-6xl">
+                    @RenderBody()
                 </div>
-            </div>
-        </nav>
+            </main>
+        </div>
     }
-    <div class="@(signedIn ? "pt-16" : null)">
-        @RenderBody()
-    </div>
+    else
+    {
+        <main id="main" class="px-4 py-10 sm:py-16">
+            @RenderBody()
+        </main>
+    }
     <script src="~/js/app.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

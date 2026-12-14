@@ -1,71 +1,58 @@
 ﻿@model SidebarState
-@* Links keep the period in view: a category opens its operations of the same period. *@
+@* The menu of the overview and the operations: sections, groups and categories. Its links keep the
+   period in view, so htmx sends it again with new results (hx-swap-oob) when the period changes. *@
 @{
-    const string ItemClass = "block w-full rounded-md px-4 py-2 text-left text-gray-700 transition hover:bg-gray-200";
-
-    string Selected(bool selected) => selected ? $"{ItemClass} bg-gray-100 ring-2 ring-blue-500" : ItemClass;
-
     var period = Model.Period.RouteValues;
-    var overviewSelected = Model.Section == Section.Overview;
-    var transactionsSelected = Model.Section == Section.Transactions && Model.GroupId is null && Model.CategoryId is null;
+    string? Current(bool selected) => selected ? "page" : null;
 }
-<aside id="sidebar" hx-swap-oob="@(ViewData["SwapOutOfBand"] is true ? "true" : null)" class="fixed inset-y-0 right-0 z-10 w-64 shrink-0 translate-x-full overflow-y-auto bg-white pt-16 shadow-lg transition-transform md:static md:translate-x-0 md:pt-0">
-    <div class="space-y-6 p-6">
-        <div class="flex items-center gap-3">
-            <img src="~/img/avatar.jpg" alt="" class="h-10 w-10 rounded-full" />
-            <p class="font-medium">Привіт, @User.Identity!.Name</p>
+<div id="sidebar" class="space-y-6" hx-swap-oob="@(ViewData["SwapOutOfBand"] is true ? "true" : null)">
+    <partial name="_Nav" model="Model.Nav" />
+
+    <section aria-labelledby="groups-title">
+        <div class="mb-1 flex items-center justify-between gap-2 px-3">
+            <h2 id="groups-title" class="font-sans text-sm font-semibold text-muted">Групи</h2>
+            <button type="button" class="btn btn-quiet -mr-2 px-2 py-0.5 text-sm" data-action="create-group">Створити</button>
         </div>
-
-        <nav aria-label="Розділи" class="space-y-1">
-            <a asp-page="/Index" asp-all-route-data="period.With()" class="@Selected(overviewSelected)" aria-current="@(overviewSelected ? "page" : null)">Огляд</a>
-            <a asp-page="/Transactions" asp-all-route-data="period.With()" class="@Selected(transactionsSelected)" aria-current="@(transactionsSelected ? "page" : null)">Операції</a>
-            <a asp-page="/Rules" class="@ItemClass">Правила категорій</a>
-        </nav>
-
-        <section>
-            <h3 class="mb-2 text-lg font-semibold">Групи</h3>
-            <ul class="space-y-2">
-                @foreach (var group in Model.Groups)
-                {
-                    var selected = group.Id == Model.GroupId;
-                    var groupRoute = period.With(("groupId", group.Id.ToString()));
-                    <li class="flex items-center gap-2">
-                        <a asp-page="/Transactions" asp-all-route-data="groupRoute" class="@Selected(selected) flex-1" aria-current="@(selected ? "page" : null)">@group.Name</a>
-                        <button type="button" class="text-blue-600 hover:text-blue-700" aria-label="Редагувати групу @group.Name"
-                                data-action="edit-group" data-group-id="@group.Id" data-group-name="@group.Name"
-                                data-category-ids="@string.Join(',', group.CategoryIds)" data-keywords="@string.Join('\n', group.Keywords)">
-                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15.828H9v-2.828l8.586-8.586z"></path>
-                            </svg>
-                        </button>
-                        <button type="button" class="text-red-600 hover:text-red-700" aria-label="Видалити групу @group.Name"
-                                data-action="delete-group" data-group-id="@group.Id" data-group-name="@group.Name">
-                            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                            </svg>
-                        </button>
-                    </li>
-                }
-                <li>
-                    <button type="button" class="w-full rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700" data-action="create-group">
-                        Створити групу
+        @if (Model.Groups.Count == 0)
+        {
+            <p class="px-3 text-sm text-muted">Група збирає разом категорії й операції з потрібними словами в описі: «кава», «таксі».</p>
+        }
+        <ul class="space-y-0.5">
+            @foreach (var group in Model.Groups)
+            {
+                var groupRoute = period.With(("groupId", group.Id.ToString()));
+                <li class="group/item flex items-center">
+                    <a asp-page="/Transactions" asp-all-route-data="groupRoute" class="rail-link min-w-0 flex-1" aria-current="@Current(group.Id == Model.GroupId)">
+                        <span class="truncate">@group.Name</span>
+                    </a>
+                    <button type="button" class="btn btn-quiet px-1.5 py-1 text-muted hover:text-accent" aria-label="Змінити групу @group.Name"
+                            data-action="edit-group" data-group-id="@group.Id" data-group-name="@group.Name"
+                            data-category-ids="@string.Join(',', group.CategoryIds)" data-keywords="@string.Join('\n', group.Keywords)">
+                        <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />
+                        </svg>
+                    </button>
+                    <button type="button" class="btn btn-quiet px-1.5 py-1 text-muted hover:bg-bad-soft hover:text-bad" aria-label="Видалити групу @group.Name"
+                            data-action="delete-group" data-group-id="@group.Id" data-group-name="@group.Name">
+                        <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                        </svg>
                     </button>
                 </li>
-            </ul>
-        </section>
+            }
+        </ul>
+    </section>
 
-        <details open="@(Model.CategoryId is not null)">
-            <summary class="mb-2 cursor-pointer text-lg font-semibold">Категорії</summary>
-            <ul class="space-y-1">
-                @foreach (var category in BuiltInCategories.All)
-                {
-                    var selected = category.Id == Model.CategoryId;
-                    var categoryRoute = period.With(("categoryId", category.Id.ToString()));
-                    <li>
-                        <a asp-page="/Transactions" asp-all-route-data="categoryRoute" class="@Selected(selected)" aria-current="@(selected ? "page" : null)">@category.Name</a>
-                    </li>
-                }
-            </ul>
-        </details>
-    </div>
-</aside>
+    <details open="@(Model.CategoryId is not null)">
+        <summary class="px-3 text-sm font-semibold text-muted">Категорії</summary>
+        <ul class="mt-1 space-y-0.5">
+            @foreach (var category in BuiltInCategories.All)
+            {
+                var categoryRoute = period.With(("categoryId", category.Id.ToString()));
+                <li>
+                    <a asp-page="/Transactions" asp-all-route-data="categoryRoute" class="rail-link" aria-current="@Current(category.Id == Model.CategoryId)">@category.Name</a>
+                </li>
+            }
+        </ul>
+    </details>
+</div>

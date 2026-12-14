@@ -2,21 +2,16 @@
 @model TransactionsModel
 @{
     ViewData["Title"] = Model.Heading;
-    ViewData["HasSidebar"] = true;
 }
-<div class="flex min-h-[calc(100vh-4rem)]">
+@section Rail {
     <partial name="_Sidebar" model="Model.Sidebar" />
-    <main class="min-w-0 flex-1 p-6">
-        <div class="mx-auto max-w-6xl">
-            <partial name="_Flash" />
-            <h1 class="mb-4 text-2xl font-bold">Операції</h1>
-            <partial name="_TransactionFilters" />
-            <p id="results-status" class="sr-only" aria-live="polite"></p>
-            <div id="transaction-results" class="transition-opacity">
-                <partial name="_TransactionResults" />
-            </div>
-        </div>
-    </main>
+}
+<partial name="_Flash" />
+<h1 class="mb-6 text-4xl font-semibold tracking-tight">Операції</h1>
+<partial name="_TransactionFilters" />
+<p id="results-status" class="sr-only" aria-live="polite"></p>
+<div id="transaction-results" class="transition-opacity">
+    <partial name="_TransactionResults" />
 </div>
 <partial name="_GroupDialogs" />
 

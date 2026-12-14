@@ -2,4 +2,4 @@
 @* Back to every operation of the period in view. Also sent to htmx with new results, so that it
    follows a period changed there. *@
 <a id="reset-filters" hx-swap-oob="@(ViewData["SwapOutOfBand"] is true ? "true" : null)"
-   asp-page="/Transactions" asp-all-route-data="Model.Period.RouteValues.With()" class="text-sm text-blue-700 hover:underline">Скинути фільтри</a>
+   asp-page="/Transactions" asp-all-route-data="Model.Period.RouteValues.With()" class="link text-sm">Скинути фільтри</a>

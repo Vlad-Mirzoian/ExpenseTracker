@@ -1,0 +1,13 @@
+﻿@model NavState
+@* The parts of the app. The overview and the operations keep the period in view. *@
+@{
+    var period = Model.Period?.With() ?? new Dictionary<string, string>();
+    string? Current(Section section) => Model.Current == section ? "page" : null;
+}
+<nav aria-label="Розділи">
+    <ul class="space-y-0.5">
+        <li><a asp-page="/Index" asp-all-route-data="period" class="rail-link" aria-current="@Current(Section.Overview)">Огляд</a></li>
+        <li><a asp-page="/Transactions" asp-all-route-data="period" class="rail-link" aria-current="@Current(Section.Transactions)">Операції</a></li>
+        <li><a asp-page="/Rules" class="rail-link" aria-current="@Current(Section.Rules)">Правила категорій</a></li>
+    </ul>
+</nav>

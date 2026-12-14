@@ -1,7 +1,51 @@
-// Page behaviour: the mobile sidebar, the group dialogs, selects that submit on change and the
-// period fields of the operation filters.
+// Page behaviour: the menu on narrow screens, the theme, the group dialogs, selects that submit
+// on change and the period fields of the operation filters.
 (() => {
     'use strict';
+
+    // The theme: as the system has it, or chosen here. js/theme.js applies a stored choice early.
+    const themes = [
+        { value: null, label: 'Тема: як у системі' },
+        { value: 'light', label: 'Тема: світла' },
+        { value: 'dark', label: 'Тема: темна' },
+    ];
+
+    function currentTheme() {
+        return themes.find((theme) => theme.value === (document.documentElement.dataset.theme ?? null)) ?? themes[0];
+    }
+
+    function showTheme() {
+        document.querySelectorAll('[data-theme-button]').forEach((button) => {
+            button.textContent = currentTheme().label;
+        });
+    }
+
+    function cycleTheme() {
+        const next = themes[(themes.indexOf(currentTheme()) + 1) % themes.length];
+        try {
+            if (next.value) {
+                localStorage.setItem('theme', next.value);
+            } else {
+                localStorage.removeItem('theme');
+            }
+        } catch {
+            // Without storage the choice lasts until the page changes.
+        }
+        if (next.value) {
+            document.documentElement.dataset.theme = next.value;
+        } else {
+            delete document.documentElement.dataset.theme;
+        }
+        showTheme();
+        document.dispatchEvent(new CustomEvent('themechange'));
+    }
+
+    showTheme();
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (!document.documentElement.dataset.theme) {
+            document.dispatchEvent(new CustomEvent('themechange'));
+        }
+    });
 
     function showDialog(id, fill) {
         const dialog = document.getElementById(id);
@@ -30,8 +74,11 @@
 
         const data = trigger.dataset;
         switch (data.action) {
-            case 'toggle-sidebar':
-                document.getElementById('sidebar')?.classList.toggle('translate-x-full');
+            case 'open-menu':
+                document.getElementById('menu')?.showModal();
+                break;
+            case 'cycle-theme':
+                cycleTheme();
                 break;
             case 'create-group':
                 showDialog('create-group-dialog');

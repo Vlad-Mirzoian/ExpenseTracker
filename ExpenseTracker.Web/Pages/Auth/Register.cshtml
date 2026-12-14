@@ -2,41 +2,41 @@
 @model ExpenseTracker.Web.Pages.Auth.RegisterModel
 @{
     ViewData["Title"] = "Реєстрація";
-    const string InputClass = "mt-1 w-full rounded-md border border-gray-300 px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500";
 }
-<div class="flex min-h-screen items-center justify-center px-4 py-8">
-    <div class="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
-        <h1 class="mb-6 text-center text-2xl font-semibold">Реєстрація</h1>
-        <form method="post" class="space-y-4" novalidate>
-            <div asp-validation-summary="ModelOnly" class="text-sm text-red-600" role="alert"></div>
+<div class="mx-auto grid max-w-5xl items-start gap-10 lg:grid-cols-2 lg:pt-10">
+    <partial name="_AuthIntro" />
+    <div class="panel w-full max-w-md">
+        <h1 class="mb-6 text-3xl font-semibold">Реєстрація</h1>
+        <form method="post" class="space-y-5" novalidate>
+            <div asp-validation-summary="ModelOnly" class="text-sm text-bad" role="alert"></div>
             <div>
-                <label asp-for="Input.UserName" class="block text-sm font-medium text-gray-700"></label>
-                <input asp-for="Input.UserName" autocomplete="username" autofocus class="@InputClass" />
-                <p class="mt-1 text-xs text-gray-500">4–25 символів: латинські літери, цифри, «_» або «-».</p>
-                <span asp-validation-for="Input.UserName" class="text-sm text-red-600"></span>
+                <label asp-for="Input.UserName" class="field-label"></label>
+                <input asp-for="Input.UserName" autocomplete="username" autofocus class="field" aria-describedby="username-help" />
+                <p id="username-help" class="mt-1 text-sm text-muted">4–25 символів: латинські літери, цифри, «_» або «-».</p>
+                <span asp-validation-for="Input.UserName" class="mt-1 block text-sm text-bad"></span>
             </div>
             <div>
-                <label asp-for="Input.Password" class="block text-sm font-medium text-gray-700"></label>
-                <input asp-for="Input.Password" autocomplete="new-password" class="@InputClass" />
-                <p class="mt-1 text-xs text-gray-500">Щонайменше 8 символів, хоча б одна літера й одна цифра.</p>
-                <span asp-validation-for="Input.Password" class="text-sm text-red-600"></span>
+                <label asp-for="Input.Password" class="field-label"></label>
+                <input asp-for="Input.Password" autocomplete="new-password" class="field" aria-describedby="password-help" />
+                <p id="password-help" class="mt-1 text-sm text-muted">Щонайменше 8 символів, хоча б одна літера й одна цифра.</p>
+                <span asp-validation-for="Input.Password" class="mt-1 block text-sm text-bad"></span>
             </div>
             <div>
-                <label asp-for="Input.ConfirmPassword" class="block text-sm font-medium text-gray-700"></label>
-                <input asp-for="Input.ConfirmPassword" autocomplete="new-password" class="@InputClass" />
-                <span asp-validation-for="Input.ConfirmPassword" class="text-sm text-red-600"></span>
+                <label asp-for="Input.ConfirmPassword" class="field-label"></label>
+                <input asp-for="Input.ConfirmPassword" autocomplete="new-password" class="field" />
+                <span asp-validation-for="Input.ConfirmPassword" class="mt-1 block text-sm text-bad"></span>
             </div>
             <div>
-                <label asp-for="Input.MonobankToken" class="block text-sm font-medium text-gray-700"></label>
-                <input asp-for="Input.MonobankToken" type="password" autocomplete="off" class="@InputClass" />
-                <p class="mt-1 text-xs text-gray-500">
-                    Особистий токен можна отримати на <a href="https://api.monobank.ua/" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">api.monobank.ua</a>.
+                <label asp-for="Input.MonobankToken" class="field-label"></label>
+                <input asp-for="Input.MonobankToken" type="password" autocomplete="off" class="field" aria-describedby="token-help" />
+                <p id="token-help" class="mt-1 text-sm text-muted">
+                    Особистий токен видає <a href="https://api.monobank.ua/" target="_blank" rel="noopener noreferrer" class="link">api.monobank.ua</a>.
                     Він дає доступ лише на читання виписки й зберігається зашифрованим.
                 </p>
-                <span asp-validation-for="Input.MonobankToken" class="text-sm text-red-600"></span>
+                <span asp-validation-for="Input.MonobankToken" class="mt-1 block text-sm text-bad"></span>
             </div>
-            <button type="submit" class="w-full rounded-md bg-blue-600 px-4 py-3 text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500">Зареєструватися</button>
+            <button type="submit" class="btn btn-primary w-full py-2.5">Зареєструватися</button>
         </form>
-        <a asp-page="/Auth/Login" class="mt-4 block text-center text-blue-600 hover:text-blue-700 hover:underline">Вже маєте обліковий запис? Увійти</a>
+        <p class="mt-6 text-sm text-muted">Вже маєте обліковий запис? <a asp-page="/Auth/Login" class="link">Увійти</a></p>
     </div>
 </div>

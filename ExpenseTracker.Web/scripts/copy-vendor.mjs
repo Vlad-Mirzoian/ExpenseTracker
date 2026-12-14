@@ -13,10 +13,14 @@ const files = {
     'htmx/LICENSE': 'htmx.org/LICENSE',
     'chartjs/chart.umd.min.js': 'chart.js/dist/chart.umd.min.js',
     'chartjs/LICENSE.md': 'chart.js/LICENSE.md',
-    // Latin and Cyrillic (with Ukrainian letters) cover every text of the app.
-    'inter/inter-latin-wght-normal.woff2': '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
-    'inter/inter-cyrillic-wght-normal.woff2': '@fontsource-variable/inter/files/inter-cyrillic-wght-normal.woff2',
-    'inter/LICENSE': '@fontsource-variable/inter/LICENSE',
+    // Latin and Cyrillic (with Ukrainian letters) cover every text of the app. Literata, for money
+    // and headings, keeps its optical size axis: large figures get the display cut.
+    'literata/literata-latin-opsz-normal.woff2': '@fontsource-variable/literata/files/literata-latin-opsz-normal.woff2',
+    'literata/literata-cyrillic-opsz-normal.woff2': '@fontsource-variable/literata/files/literata-cyrillic-opsz-normal.woff2',
+    'literata/LICENSE': '@fontsource-variable/literata/LICENSE',
+    'commissioner/commissioner-latin-wght-normal.woff2': '@fontsource-variable/commissioner/files/commissioner-latin-wght-normal.woff2',
+    'commissioner/commissioner-cyrillic-wght-normal.woff2': '@fontsource-variable/commissioner/files/commissioner-cyrillic-wght-normal.woff2',
+    'commissioner/LICENSE': '@fontsource-variable/commissioner/LICENSE',
 };
 
 rmSync(lib, { recursive: true, force: true });

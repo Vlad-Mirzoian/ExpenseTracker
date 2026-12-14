@@ -2,130 +2,127 @@
 @model ExpenseTracker.Web.Pages.Account.SettingsModel
 @{
     ViewData["Title"] = "Налаштування";
-    const string InputClass = "mt-1 w-full rounded-md border border-gray-300 px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500";
+    ViewData["Section"] = Section.Settings;
 }
-<div class="mx-auto max-w-2xl p-6">
-    <div class="mb-6 flex items-baseline justify-between gap-2">
-        <h1 class="text-2xl font-bold">Налаштування</h1>
-        <a asp-page="/Index" class="text-blue-600 hover:underline">← До огляду</a>
-    </div>
+<div class="max-w-2xl">
+    <h1 class="mb-8 text-4xl font-semibold tracking-tight">Налаштування</h1>
     <partial name="_Flash" />
 
     @if (Model.Monobank is { } monobank)
     {
-        <section id="monobank" class="mb-6 rounded-lg bg-white p-6 shadow-md">
-            <h2 class="mb-1 text-lg font-semibold">Monobank</h2>
-            <p class="mb-4 text-sm text-gray-500">
+        <section id="monobank" class="panel mb-8" aria-labelledby="monobank-title">
+            <h2 id="monobank-title" class="text-2xl font-semibold">Monobank</h2>
+            <div class="mb-6 mt-2 space-y-1 text-sm text-muted">
                 @if (monobank.ClientName is not null)
                 {
-                    <span>Власник: <strong>@monobank.ClientName</strong>.</span>
+                    <p>Власник: <span class="text-ink">@monobank.ClientName</span></p>
                 }
                 @if (monobank.Status.TokenInvalid)
                 {
-                    <span data-monobank="token-invalid" class="text-red-700">@(monobank.Status.LastError ?? "Monobank не приймає токен.")</span>
+                    <p data-monobank="token-invalid" class="font-medium text-bad">@(monobank.Status.LastError ?? "Monobank не приймає токен.")</p>
                 }
                 else if (monobank.Status.UpdatedAt is { } updatedAt)
                 {
-                    <span>Оновлено @Display.DateTime(updatedAt).</span>
+                    <p>Оновлено @Display.DateTime(updatedAt)</p>
                 }
-            </p>
-            <p class="mb-4 text-sm text-gray-500" data-monobank="webhook">
-                @if (!monobank.WebhooksEnabled)
-                {
-                    <span>Нові операції завантажуються періодично, у фоні.</span>
-                }
-                else if (monobank.WebhookRegistered)
-                {
-                    <span>Нові операції надходять одразу (вебхук Monobank увімкнено).</span>
-                }
-                else
-                {
-                    <span>Вебхук Monobank ще не зареєстровано: нові операції поки завантажуються періодично.</span>
-                }
-            </p>
+                <p data-monobank="webhook">
+                    @if (!monobank.WebhooksEnabled)
+                    {
+                        @:Нові операції завантажуються періодично, у фоні.
+                    }
+                    else if (monobank.WebhookRegistered)
+                    {
+                        @:Нові операції надходять одразу (вебхук Monobank увімкнено).
+                    }
+                    else
+                    {
+                        @:Вебхук Monobank ще не зареєстровано: нові операції поки завантажуються періодично.
+                    }
+                </p>
+            </div>
 
-            <form method="post" asp-page-handler="SaveAccounts" class="mb-6">
+            <form method="post" asp-page-handler="SaveAccounts" class="mb-8">
                 <fieldset>
-                    <legend class="mb-2 font-medium">Рахунки в статистиці</legend>
-                    <p class="mb-3 text-sm text-gray-500">
+                    <legend class="font-serif text-lg font-semibold">Рахунки в статистиці</legend>
+                    <p class="mb-3 mt-1 text-sm text-muted">
                         Синхронізуються лише вибрані рахунки. Банки за замовчуванням не враховуються: переказ у банку вже є витратою картки.
                         Валютні рахунки не можна додати до гривневої статистики.
                     </p>
                     @if (monobank.Accounts.Count == 0)
                     {
-                        <p class="text-sm text-gray-500">Monobank ще не повідомив про рахунки.</p>
+                        <p class="text-sm text-muted">Monobank ще не повідомив про рахунки.</p>
                     }
-                    <ul class="mb-4 space-y-2">
+                    <ul class="mb-4 divide-y divide-rule rounded-lg border border-rule">
                         @foreach (var account in monobank.Accounts)
                         {
                             <li>
-                                <label class="flex items-center gap-2 @(account.CanCountInStats ? null : "text-gray-400")">
+                                <label class="flex items-center gap-3 px-3 py-2.5 @(account.CanCountInStats ? null : "text-muted")">
                                     <input type="checkbox" name="includedAccountIds" value="@account.Id"
                                            checked="@account.IncludeInStats" disabled="@(!account.CanCountInStats)"
-                                           class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
-                                    <span>@account.Title</span>
+                                           class="size-4 accent-accent" />
+                                    <span class="min-w-0 flex-1">@account.Title</span>
                                     @if (!account.IsActive)
                                     {
-                                        <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">закрито</span>
+                                        <span class="badge bg-raised text-muted">закрито</span>
                                     }
                                 </label>
                             </li>
                         }
                     </ul>
                 </fieldset>
-                <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Зберегти рахунки</button>
+                <button type="submit" class="btn btn-primary">Зберегти рахунки</button>
             </form>
 
-            <form method="post" asp-page-handler="ChangeToken" class="space-y-4" novalidate>
+            <form method="post" asp-page-handler="ChangeToken" class="space-y-4 border-t border-rule pt-6" novalidate>
                 <div>
-                    <label asp-for="ChangeToken.NewToken" class="block text-sm font-medium text-gray-700"></label>
-                    <input asp-for="ChangeToken.NewToken" autocomplete="off" class="@InputClass" />
-                    <span asp-validation-for="ChangeToken.NewToken" class="text-sm text-red-600"></span>
-                    <p class="mt-1 text-sm text-gray-500">Токен можна отримати на <a href="https://api.monobank.ua/" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">api.monobank.ua</a>.</p>
+                    <label asp-for="ChangeToken.NewToken" class="field-label"></label>
+                    <input asp-for="ChangeToken.NewToken" autocomplete="off" class="field" aria-describedby="new-token-help" />
+                    <span asp-validation-for="ChangeToken.NewToken" class="mt-1 block text-sm text-bad"></span>
+                    <p id="new-token-help" class="mt-1 text-sm text-muted">Токен видає <a href="https://api.monobank.ua/" target="_blank" rel="noopener noreferrer" class="link">api.monobank.ua</a>.</p>
                 </div>
-                <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Замінити токен</button>
+                <button type="submit" class="btn btn-secondary">Замінити токен</button>
             </form>
         </section>
     }
 
-    <section class="mb-6 rounded-lg bg-white p-6 shadow-md">
-        <h2 class="mb-1 text-lg font-semibold">Змінити логін</h2>
-        <p class="mb-4 text-sm text-gray-500">Поточний логін: <strong>@User.Identity!.Name</strong>. Інші сеанси буде завершено.</p>
+    <section class="panel mb-8" aria-labelledby="login-title">
+        <h2 id="login-title" class="text-2xl font-semibold">Логін</h2>
+        <p class="mb-5 mt-1 text-sm text-muted">Зараз: <span class="text-ink">@User.Identity!.Name</span>. Після зміни інші сеанси буде завершено.</p>
         <form method="post" asp-page-handler="ChangeLogin" class="space-y-4" novalidate>
             <div>
-                <label asp-for="ChangeLogin.NewUserName" class="block text-sm font-medium text-gray-700"></label>
-                <input asp-for="ChangeLogin.NewUserName" autocomplete="username" class="@InputClass" />
-                <span asp-validation-for="ChangeLogin.NewUserName" class="text-sm text-red-600"></span>
+                <label asp-for="ChangeLogin.NewUserName" class="field-label"></label>
+                <input asp-for="ChangeLogin.NewUserName" autocomplete="username" class="field" />
+                <span asp-validation-for="ChangeLogin.NewUserName" class="mt-1 block text-sm text-bad"></span>
             </div>
             <div>
-                <label asp-for="ChangeLogin.CurrentPassword" class="block text-sm font-medium text-gray-700"></label>
-                <input asp-for="ChangeLogin.CurrentPassword" autocomplete="current-password" class="@InputClass" />
-                <span asp-validation-for="ChangeLogin.CurrentPassword" class="text-sm text-red-600"></span>
+                <label asp-for="ChangeLogin.CurrentPassword" class="field-label"></label>
+                <input asp-for="ChangeLogin.CurrentPassword" autocomplete="current-password" class="field" />
+                <span asp-validation-for="ChangeLogin.CurrentPassword" class="mt-1 block text-sm text-bad"></span>
             </div>
-            <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Змінити логін</button>
+            <button type="submit" class="btn btn-secondary">Змінити логін</button>
         </form>
     </section>
 
-    <section class="rounded-lg bg-white p-6 shadow-md">
-        <h2 class="mb-1 text-lg font-semibold">Змінити пароль</h2>
-        <p class="mb-4 text-sm text-gray-500">Щонайменше 8 символів, хоча б одна літера й одна цифра. Інші сеанси буде завершено.</p>
+    <section class="panel" aria-labelledby="password-title">
+        <h2 id="password-title" class="text-2xl font-semibold">Пароль</h2>
+        <p class="mb-5 mt-1 text-sm text-muted">Щонайменше 8 символів, хоча б одна літера й одна цифра. Після зміни інші сеанси буде завершено.</p>
         <form method="post" asp-page-handler="ChangePassword" class="space-y-4" novalidate>
             <div>
-                <label asp-for="ChangePassword.CurrentPassword" class="block text-sm font-medium text-gray-700"></label>
-                <input asp-for="ChangePassword.CurrentPassword" autocomplete="current-password" class="@InputClass" />
-                <span asp-validation-for="ChangePassword.CurrentPassword" class="text-sm text-red-600"></span>
+                <label asp-for="ChangePassword.CurrentPassword" class="field-label"></label>
+                <input asp-for="ChangePassword.CurrentPassword" autocomplete="current-password" class="field" />
+                <span asp-validation-for="ChangePassword.CurrentPassword" class="mt-1 block text-sm text-bad"></span>
             </div>
             <div>
-                <label asp-for="ChangePassword.NewPassword" class="block text-sm font-medium text-gray-700"></label>
-                <input asp-for="ChangePassword.NewPassword" autocomplete="new-password" class="@InputClass" />
-                <span asp-validation-for="ChangePassword.NewPassword" class="text-sm text-red-600"></span>
+                <label asp-for="ChangePassword.NewPassword" class="field-label"></label>
+                <input asp-for="ChangePassword.NewPassword" autocomplete="new-password" class="field" />
+                <span asp-validation-for="ChangePassword.NewPassword" class="mt-1 block text-sm text-bad"></span>
             </div>
             <div>
-                <label asp-for="ChangePassword.ConfirmPassword" class="block text-sm font-medium text-gray-700"></label>
-                <input asp-for="ChangePassword.ConfirmPassword" autocomplete="new-password" class="@InputClass" />
-                <span asp-validation-for="ChangePassword.ConfirmPassword" class="text-sm text-red-600"></span>
+                <label asp-for="ChangePassword.ConfirmPassword" class="field-label"></label>
+                <input asp-for="ChangePassword.ConfirmPassword" autocomplete="new-password" class="field" />
+                <span asp-validation-for="ChangePassword.ConfirmPassword" class="mt-1 block text-sm text-bad"></span>
             </div>
-            <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700">Змінити пароль</button>
+            <button type="submit" class="btn btn-secondary">Змінити пароль</button>
         </form>
     </section>
 </div>
