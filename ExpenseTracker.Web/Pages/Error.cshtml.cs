@@ -27,6 +27,14 @@ public sealed class ErrorModel : PageModel
             Message = "Такої сторінки немає або вона вам недоступна.";
             return;
         }
+        if (statusCode == StatusCodes.Status429TooManyRequests)
+        {
+            Title = "Забагато спроб";
+            Message = int.TryParse(Response.Headers.RetryAfter, out var seconds) && seconds > 0
+                ? $"Спробуйте знову через {Math.Max(1, (int)Math.Ceiling(seconds / 60.0))} хв."
+                : "Зачекайте кілька хвилин і спробуйте знову.";
+            return;
+        }
         RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier;
     }
 }

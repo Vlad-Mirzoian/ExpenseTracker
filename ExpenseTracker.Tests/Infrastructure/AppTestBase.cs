@@ -27,6 +27,20 @@ public class AppFixture(PostgresServer postgres) : IAsyncLifetime
     public async ValueTask DisposeAsync() => await App.DisposeAsync();
 }
 
+/// <summary>The app with its limits on the forms that check passwords and tokens.</summary>
+public sealed class RateLimitAppFixture(PostgresServer postgres) : AppFixture(postgres)
+{
+    protected override IReadOnlyDictionary<string, string?> Settings =>
+        new Dictionary<string, string?> { ["RateLimits:Enabled"] = "true" };
+}
+
+/// <summary>The app of an owner who closed the registration.</summary>
+public sealed class ClosedRegistrationAppFixture(PostgresServer postgres) : AppFixture(postgres)
+{
+    protected override IReadOnlyDictionary<string, string?> Settings =>
+        new Dictionary<string, string?> { ["Registration:Enabled"] = "false" };
+}
+
 /// <summary>The app with webhooks on: Monobank:PublicBaseUrl points at the test server.</summary>
 public sealed class WebhookAppFixture(PostgresServer postgres) : AppFixture(postgres)
 {

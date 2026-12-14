@@ -6,22 +6,31 @@ using ExpenseTracker.Web.Services.Monobank;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
 
 namespace ExpenseTracker.Web.Pages.Auth;
 
 public sealed class RegisterModel(
     UserManager<AppUser> userManager,
     SignInManager<AppUser> signInManager,
-    MonobankConnectionService monobank) : PageModel
+    MonobankConnectionService monobank,
+    IOptions<RegistrationOptions> registration) : PageModel
 {
     [BindProperty]
     public RegisterInput Input { get; set; } = new();
+
+    public bool Open => registration.Value.Enabled;
 
     public IActionResult OnGet() =>
         User.Identity?.IsAuthenticated == true ? RedirectToPage("/Index") : Page();
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
+        if (!Open)
+        {
+            Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Page();
+        }
         if (!ModelState.IsValid)
         {
             return Page();

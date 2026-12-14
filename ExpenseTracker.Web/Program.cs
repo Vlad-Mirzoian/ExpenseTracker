@@ -12,6 +12,7 @@ using ExpenseTracker.Web.Services.Monobank;
 using ExpenseTracker.Web.Services.Rules;
 using ExpenseTracker.Web.Services.Transactions;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.WebEncoders;
@@ -46,12 +47,20 @@ if (!string.IsNullOrWhiteSpace(keyCertificatePath))
         .UnprotectKeysWithAnyCertificate(keyCertificate);
 }
 builder.Services.AddAppIdentity();
+builder.Services.AddOptions<RegistrationOptions>().BindConfiguration(RegistrationOptions.SectionName);
+builder.Services.AddAppRateLimits();
 builder.Services.AddAntiforgery(options => options.HeaderName = AntiforgerySetup.HeaderName);
 builder.Services.AddRazorPages(options =>
 {
     options.Conventions.AuthorizeFolder("/");
     options.Conventions.AllowAnonymousToFolder("/Auth");
     options.Conventions.AllowAnonymousToPage("/Error");
+    options.Conventions.AddPageApplicationModelConvention("/Auth/Login",
+        model => model.EndpointMetadata.Add(new EnableRateLimitingAttribute(RateLimits.SignIn)));
+    options.Conventions.AddPageApplicationModelConvention("/Auth/Register",
+        model => model.EndpointMetadata.Add(new EnableRateLimitingAttribute(RateLimits.SignUp)));
+    options.Conventions.AddPageApplicationModelConvention("/Account/Settings",
+        model => model.EndpointMetadata.Add(new EnableRateLimitingAttribute(RateLimits.Secrets)));
 });
 
 // Emit Ukrainian text as is: the default encoder turns every non-Latin letter into &#x...;.
@@ -119,6 +128,7 @@ app.UseRequestLocalization(new RequestLocalizationOptions()
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapStaticAssets();
 app.MapRazorPages().WithStaticAssets();

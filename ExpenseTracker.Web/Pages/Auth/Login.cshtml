@@ -1,5 +1,6 @@
 ﻿@page
 @model ExpenseTracker.Web.Pages.Auth.LoginModel
+@inject Microsoft.Extensions.Options.IOptions<ExpenseTracker.Web.Identity.RegistrationOptions> Registration
 @{
     ViewData["Title"] = "Вхід";
 }
@@ -25,6 +26,9 @@
             </label>
             <button type="submit" class="btn btn-primary w-full py-2.5">Увійти</button>
         </form>
-        <p class="mt-6 text-sm text-muted">Ще немає облікового запису? <a asp-page="/Auth/Register" class="link">Зареєструватися</a></p>
+        @if (Registration.Value.Enabled)
+        {
+            <p class="mt-6 text-sm text-muted">Ще немає облікового запису? <a asp-page="/Auth/Register" class="link">Зареєструватися</a></p>
+        }
     </div>
 </div>

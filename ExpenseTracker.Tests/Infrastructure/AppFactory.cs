@@ -103,6 +103,8 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
         // appsettings.json logs at Information; keep the test output to warnings and errors.
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
+        // Tests sign up and post forms far more often than people do; RateLimitTests turn limits on.
+        builder.UseSetting("RateLimits:Enabled", "false");
         foreach (var (key, value) in settings)
         {
             builder.UseSetting(key, value);
