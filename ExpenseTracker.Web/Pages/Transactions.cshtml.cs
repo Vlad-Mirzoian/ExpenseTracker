@@ -7,6 +7,7 @@ using ExpenseTracker.Web.Services.Rules;
 using ExpenseTracker.Web.Services.Transactions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Net.Http.Headers;
 
 namespace ExpenseTracker.Web.Pages;
 
@@ -132,6 +133,30 @@ public sealed class TransactionsModel(
         return Request.IsHtmx() ? Partial("_TransactionResults", this) : Page();
     }
 
+    /// <summary>
+    /// Every operation of the list, with its filters and order but without pages, as a CSV file.
+    /// </summary>
+    public async Task<IActionResult> OnGetExportAsync(CancellationToken cancellationToken)
+    {
+        if (await ReadFiltersAsync(cancellationToken) is { } notFound)
+        {
+            return notFound;
+        }
+
+        var name = Period.From is { } from
+            ? $"operations-{Period.Iso(from)}-{Period.Iso(Period.To)}.csv"
+            : $"operations-until-{Period.Iso(Period.To)}.csv";
+        Response.ContentType = TransactionCsv.ContentType;
+        Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment") { FileName = name }.ToString();
+        Response.Headers.CacheControl = "no-store";
+        await TransactionCsv.WriteAsync(
+            Response.Body, transactionService.ExportAsync(User.GetUserId(), Query(pageNumber: 1)), Groups, cancellationToken);
+        return new EmptyResult();
+    }
+
+    /// <summary>This list again, as a CSV file.</summary>
+    public string ExportLink => Url.Page("/Transactions", "Export", RouteValues().ToRouteValueDictionary())!;
+
     public async Task<IActionResult> OnPostChangeTransactionCategoryAsync(
         Guid transactionId, Guid newCategoryId, CancellationToken cancellationToken)
     {
@@ -154,6 +179,30 @@ public sealed class TransactionsModel(
     /// <summary>The list with the filters of the request; <c>NotFound</c> for a group or category that does not exist.</summary>
     private async Task<IActionResult?> LoadAsync(CancellationToken cancellationToken)
     {
+        if (await ReadFiltersAsync(cancellationToken) is { } notFound)
+        {
+            return notFound;
+        }
+
+        Transactions = await transactionService.GetPageAsync(User.GetUserId(), Query(PageNumber), cancellationToken);
+        PageNumber = Transactions.PageNumber;
+
+        if (Transactions.Months.Count > 0)
+        {
+            Trend = new TrendChart("trend", Transactions.Months, Transactions.Months
+                .Select(m => Url.Page("/Transactions", Period.ForMonth(m.Month.Year, m.Month.Month, Today).RouteValues.With([.. FilterValues()]))!)
+                .ToList());
+        }
+        Sidebar = new SidebarState(Groups, Period, Section.Transactions, CategoryId, GroupId);
+        return null;
+    }
+
+    /// <summary>
+    /// Checks the filters of the request against the user's groups and accounts; <c>NotFound</c>
+    /// for a group or category that does not exist. An account that is not counted is dropped.
+    /// </summary>
+    private async Task<IActionResult?> ReadFiltersAsync(CancellationToken cancellationToken)
+    {
         var userId = User.GetUserId();
         Groups = await groupService.ListAsync(userId, cancellationToken);
         Accounts = await transactionService.CountedAccountsAsync(userId, cancellationToken);
@@ -171,32 +220,23 @@ public sealed class TransactionsModel(
             AccountId = null;
         }
         NormalizeAmounts();
-
-        Transactions = await transactionService.GetPageAsync(userId, new TransactionQuery(
-            Period,
-            Search,
-            Merchant,
-            CategoryId,
-            Group,
-            AccountId,
-            Direction ?? MoneyDirection.All,
-            MinAmount,
-            MaxAmount,
-            Sort ?? TransactionSort.Newest,
-            PageNumber,
-            PageSize,
-            WithBreakdown: Category is not null || Group is not null || !string.IsNullOrWhiteSpace(Merchant)), cancellationToken);
-        PageNumber = Transactions.PageNumber;
-
-        if (Transactions.Months.Count > 0)
-        {
-            Trend = new TrendChart("trend", Transactions.Months, Transactions.Months
-                .Select(m => Url.Page("/Transactions", Period.ForMonth(m.Month.Year, m.Month.Month, Today).RouteValues.With([.. FilterValues()]))!)
-                .ToList());
-        }
-        Sidebar = new SidebarState(Groups, Period, Section.Transactions, CategoryId, GroupId);
         return null;
     }
+
+    private TransactionQuery Query(int pageNumber) => new(
+        Period,
+        Search,
+        Merchant,
+        CategoryId,
+        Group,
+        AccountId,
+        Direction ?? MoneyDirection.All,
+        MinAmount,
+        MaxAmount,
+        Sort ?? TransactionSort.Newest,
+        pageNumber,
+        PageSize,
+        WithBreakdown: Category is not null || Group is not null || !string.IsNullOrWhiteSpace(Merchant));
 
     /// <summary>
     /// After a change: to htmx the list as it is now, with the message in a toast; otherwise back

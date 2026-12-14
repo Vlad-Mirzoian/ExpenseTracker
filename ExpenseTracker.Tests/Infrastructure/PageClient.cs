@@ -20,6 +20,14 @@ public sealed class PageClient(HttpClient http)
         return await ReadAsync(response);
     }
 
+    /// <summary>Gets a file as it comes: the status, the content headers and the bytes.</summary>
+    public async Task<(HttpStatusCode Status, System.Net.Http.Headers.HttpContentHeaders Headers, byte[] Body)> DownloadAsync(string url)
+    {
+        using var response = await http.GetAsync(url);
+        var body = await response.Content.ReadAsByteArrayAsync();
+        return (response.StatusCode, response.Content.Headers, body);
+    }
+
     /// <summary>Gets as htmx does, e.g. after a filter changes: the app answers with a part of the page.</summary>
     public async Task<PageResult> GetAsHtmxAsync(string url)
     {

@@ -173,7 +173,7 @@
             <h3 class="font-serif text-lg font-semibold">Видалити обліковий запис</h3>
             <p class="max-w-prose text-sm text-muted">
                 Обліковий запис, підключення до Monobank, операції, групи й правила буде видалено назавжди.
-                Щоб зберегти операції, спершу вивантажте їх на сторінці «Операції».
+                Щоб зберегти операції, спершу <a asp-page="/Transactions" asp-page-handler="Export" class="link" download>завантажте їх у CSV</a>.
             </p>
             <input type="text" value="@User.Identity!.Name" autocomplete="username" hidden readonly />
             <div>

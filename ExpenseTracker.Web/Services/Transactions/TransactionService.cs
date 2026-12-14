@@ -106,6 +106,21 @@ public sealed record TransactionPage(
 
 public sealed record AccountOption(Guid Id, string Title);
 
+/// <summary>An operation as <see cref="TransactionCsv"/> writes it.</summary>
+public sealed record ExportRow(
+    DateTimeOffset Date,
+    string AccountTitle,
+    string Description,
+    decimal Amount,
+    decimal OperationAmount,
+    int OperationCurrencyCode,
+    Guid CategoryId,
+    string SearchText,
+    int? MccCode,
+    string? Comment,
+    string? CounterName,
+    bool Hold);
+
 /// <summary>
 /// Reads and recategorizes the user's transactions. Only accounts counted in the statistics are
 /// read (see BankAccount.IncludeInStats), without the transfers between them. Totals are computed
@@ -197,6 +212,17 @@ public sealed class TransactionService(AppDbContext db, CategorizationService ca
         }
         return new TransactionPage(items, pageNumber, query.PageSize, totalCount, totals, merchants, months);
     }
+
+    /// <summary>
+    /// Every operation that matches <paramref name="query"/>, in its order and without pages, read
+    /// one by one so that a long history is not held in memory.
+    /// </summary>
+    public IAsyncEnumerable<ExportRow> ExportAsync(Guid userId, TransactionQuery query) =>
+        Sort(Within(Filter(Counted(userId), query), query.Period), query.Sort)
+            .Select(t => new ExportRow(
+                t.Date, t.Account.Title, t.Description, t.Amount, t.OperationAmount, t.OperationCurrencyCode,
+                t.CategoryId, t.SearchText, t.MccCode, t.Comment, t.CounterName, t.Hold))
+            .AsAsyncEnumerable();
 
     /// <summary>The counted operations of a group over the whole history, e.g. one not saved yet.</summary>
     public Task<int> CountAsync(Guid userId, GroupItem group, CancellationToken cancellationToken = default) =>
